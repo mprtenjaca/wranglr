@@ -353,23 +353,31 @@ export function SettingsDialog({
         />
         <p className="help">Your open pull requests and the ones waiting for your review. Tokens are kept encrypted by the system (the keychain on macOS) and never leave this computer except to that server.</p>
 
+        <span className="field-label section-gap">GitHub · {sideState(work.github, !!work.prs)}</span>
+        <label className="check">
+          <input type="checkbox" checked={draft.github} onChange={(e) => setDraft({ ...draft, github: e.target.checked })} />
+          <span>
+            Pull requests from GitHub
+            <small>Your open pull requests and those waiting for your review, through the GitHub CLI and its own login: install gh and run `gh auth login` once. No token is stored here.</small>
+          </span>
+        </label>
+
         <span className="field-label section-gap">Plans and menus</span>
         <label className="field-label" htmlFor="plantools">
           Extra read-only tools for Plans
         </label>
         <textarea
           id="plantools"
-          className="input mono"
+          className="input mono area"
           rows={4}
           value={draft.planTools.join('\n')}
           onChange={(e) => setDraft({ ...draft, planTools: e.target.value.split('\n') })}
           placeholder={'mcp__jenkins__get_build\nmcp__jenkins__get_build_log'}
         />
-        <p className="help">One MCP tool name per line. A pipeline run may use these on top of files, read-only git and Jira/Confluence. Name only tools that read.</p>
+        <p className="help">One MCP tool name per line. A pipeline run may use these on top of files, read-only git, the GitHub CLI's reading commands and Jira/Confluence. Name only tools that read.</p>
         <MenuSkillsField label="Skills under Tickets" value={draft.menuSkills.ticket} onChange={(ticket) => setDraft({ ...draft, menuSkills: { ...draft.menuSkills, ticket } })} />
         <MenuSkillsField label="Skills under PRs" value={draft.menuSkills.pr} onChange={(pr) => setDraft({ ...draft, menuSkills: { ...draft.menuSkills, pr } })} />
-        <MenuSkillsField label="Skills in the Stack menu" value={draft.menuSkills.stack} onChange={(stack) => setDraft({ ...draft, menuSkills: { ...draft.menuSkills, stack } })} />
-        <p className="help">Skill names, separated by commas. A skill you do not have installed is left out; the Stack menu shows only when one of its skills is installed.</p>
+        <p className="help">Skill names, separated by commas. A skill you do not have installed is left out.</p>
 
         <span className="field-label section-gap">General</span>
         <label className="check">

@@ -3,7 +3,7 @@ import { NO_PROJECT, type AppState, type Project, type Routine, type SessionView
 import { Branch, ClaudeIcon, Clock, Folder, Logo, Panel, Play, Plus, PrIcon, Restart, SplitIcon, StatusIcon, STATUS_COLOR, STATUS_LABEL, Trash } from './Icons';
 import { branchTicket, displayTicket, statusText } from './Rail';
 import { rp, shortPath, timeAgo } from './rp';
-import { PrsCard, PrState, statusClass, TicketsCard } from './Work';
+import { prSide, PrsCard, PrState, statusClass, TicketsCard } from './Work';
 import { Modal } from './Dialogs';
 
 // ---- Session header and git panel --------------------------------------------------------------
@@ -288,10 +288,10 @@ export function TodayView({
               </ul>
             )}
           </section>
-          <PrsCard state={state} review onSettings={onSettings} />
+          {prSide(state.work).configured && <PrsCard state={state} review onSettings={onSettings} />}
           </div>
           <div className="card-col">
-          <TicketsCard state={state} onTicket={onTicket} onResearch={onResearch} hasSession={hasSession} onSettings={onSettings} />
+          {state.work.jira.configured && <TicketsCard state={state} onTicket={onTicket} onResearch={onResearch} hasSession={hasSession} onSettings={onSettings} />}
           <section className="card">
             <div className="card-head">
               {/* Spins only while something works. */}
@@ -311,7 +311,7 @@ export function TodayView({
           </section>
           </div>
           <div className="card-col">
-          <PrsCard state={state} onSettings={onSettings} />
+          {prSide(state.work).configured && <PrsCard state={state} onSettings={onSettings} />}
           <section className="card">
             <div className="card-head">
               <StatusIcon status="shell" />
@@ -330,8 +330,33 @@ export function TodayView({
           </section>
           </div>
         </div>
+        <ConnectStrip work={state.work} onSettings={onSettings} />
       </div>
     </div>
+  );
+}
+
+/** Under the cards: what a connector would add, for each one not set up yet. Gone once all are. */
+function ConnectStrip({ work, onSettings }: { work: AppState['work']; onSettings(): void }) {
+  const offers = [
+    !work.jira.configured && { key: 'jira', title: 'Connect Jira', text: 'to see your open tickets here and start a session for one in a click.' },
+    !prSide(work).configured && { key: 'prs', title: 'Connect GitHub or Bitbucket', text: 'to see your pull requests, the ones waiting for your review, and their builds.' },
+  ].filter((o): o is { key: string; title: string; text: string } => !!o);
+  if (!offers.length) return null;
+  return (
+    <section className="connect-strip" aria-label="Connectors">
+      {offers.map((o) => (
+        <button key={o.key} className="connect-offer" onClick={onSettings}>
+          <span className="connect-plus" aria-hidden>
+            +
+          </span>
+          <span>
+            <b>{o.title}</b> {o.text}
+          </span>
+          <span className="connect-go">Settings</span>
+        </button>
+      ))}
+    </section>
   );
 }
 
@@ -667,16 +692,40 @@ export function RoutinesView({
 
 // ---- First start ------------------------------------------------------------------------------
 
-export function Welcome({ busy, onAddProject }: { busy: boolean; onAddProject(): void }) {
+const WELCOME_STEPS = [
+  { title: 'Add your first project', text: 'The folder of a repository you work in. It opens with a terminal, ready for Claude.' },
+  { title: 'Start sessions', text: 'One per task, each in its own terminal, optionally in its own git worktree. Quit or reboot: they all come back.' },
+  { title: 'Watch the herd', text: 'The dashboard shows which session is working, which needs you and which is done, and tells you when one finishes.' },
+];
+
+export function Welcome({ busy, onAddProject, onSettings }: { busy: boolean; onAddProject(): void; onSettings(): void }) {
   return (
     <div className="page center">
       <div className="welcome">
         <Logo size={44} />
-        <h1>Add your first project</h1>
-        <p className="muted">A project is the folder of a repository you work in. It opens with a terminal; Claude runs in it, and everything is back when you reopen the app.</p>
+        <h1>Welcome to Wranglr</h1>
+        <p className="muted">All your Claude Code sessions in one window, grouped by project.</p>
+        <ol className="welcome-steps">
+          {WELCOME_STEPS.map((s, i) => (
+            <li key={s.title}>
+              <span className="welcome-num">{i + 1}</span>
+              <span>
+                <b>{s.title}</b>
+                <span className="muted">{s.text}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
         <button className="btn primary" onClick={onAddProject} disabled={busy}>
           <Plus /> {busy ? 'Choose a folder…' : 'Add project'}
         </button>
+        <p className="welcome-note muted">
+          Optional: connect Jira, GitHub or Bitbucket in{' '}
+          <button className="link-btn inline" onClick={onSettings}>
+            Settings
+          </button>{' '}
+          to see your tickets and pull requests here.
+        </p>
       </div>
     </div>
   );

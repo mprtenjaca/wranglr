@@ -5,12 +5,12 @@ import { PlansView } from './Plans';
 import { ConversationsView } from './Conversations';
 import { ContextMenu, Modal, NewSessionDialog, Palette, RenameDialog, SettingsDialog, Toasts, type MenuColors, type MenuItem, type Toast } from './Dialogs';
 import { DiffView, GitPanel, type DiffRequest } from './Git';
-import { Bolt, Clock, Close, HistoryIcon, Logo, PipelineIcon, Plus, Sliders, StackIcon, StatusIcon, Sun } from './Icons';
+import { Bolt, Clock, Close, HistoryIcon, Logo, PipelineIcon, Plus, Sliders, StatusIcon, Sun } from './Icons';
 import { displayTicket, Rail } from './Rail';
 import { rp } from './rp';
 import { TerminalView, chime, focusTerminal, sendToSession, setTerminalTheme } from './Terminal';
 import { RoutinesView, SessionHeader, TodayView, Welcome } from './Views';
-import { isOffline, MenuButton, pickSkills, PrsMenu, RefreshButton, TicketsMenu, toReview } from './Work';
+import { isOffline, prSide, PrsMenu, RefreshButton, TicketsMenu, toReview } from './Work';
 
 type View = 'session' | 'today' | 'routines' | 'conversations' | 'plans';
 
@@ -372,7 +372,6 @@ export function App() {
   const working = state.sessions.filter((s) => s.status === 'working').length;
   const favorites = state.settings.favoriteSkills;
   const scheduledNew = state.sessions.filter((s) => s.routineId && s.unseen).length;
-  const stackSkills = pickSkills(skills, state.settings.menuSkills.stack);
   const reviewCount = toReview(state.work).length;
   const plansRunning = state.plans.filter((p) => p.status === 'running').length;
   const plansNew = state.plans.filter((p) => p.status !== 'running' && !p.seen).length;
@@ -455,44 +454,40 @@ export function App() {
           <span>{APP_NAME}</span>
         </div>
         <span className="divider" />
-        <button className={`tool${view === 'today' ? ' on' : ''}`} onClick={() => setView('today')} title="Dashboard (⌘J)">
-          <Sun /> <span className="tool-label">Dashboard</span>
-          {needs > 0 && <span className="count red">{needs}</span>}
-        </button>
-        <button className={`tool${view === 'routines' ? ' on' : ''}`} onClick={() => setView('routines')} title="Scheduled tasks">
-          <Clock /> <span className="tool-label">Scheduled</span>
-          {scheduledNew > 0 && <span className="count blue">{scheduledNew}</span>}
-        </button>
-        <button
-          className={`tool${view === 'conversations' ? ' on' : ''}`}
-          onClick={() => {
-            setConvFolder('');
-            setConvFullText(false);
-            setView('conversations');
-          }}
-          title="Claude sessions on this Mac: resume any of them here; ⌘P searches everything said in them"
-        >
-          <HistoryIcon /> <span className="tool-label">Resume</span>
-        </button>
-        <span className="divider" />
-        <TicketsMenu state={state} skills={skills} onTicket={openTicket} onResearch={researchTicket} hasSession={(key) => !!sessionFor(key)} onRunSkill={(s) => runSkill(s, true)} onSettings={() => setSettingsOpen(true)} />
-        <button className={`tool${view === 'plans' ? ' on' : ''}`} onClick={() => setView('plans')} title="Plans: Claude researches a ticket in Jira and the code and writes an overview">
-          <PipelineIcon /> <span className="tool-label">Plans</span>
-          {plansRunning > 0 && <span className="count grey">{plansRunning}…</span>}
-          {plansNew > 0 && <span className="count blue">{plansNew}</span>}
-        </button>
-        <PrsMenu state={state} skills={skills} onRunSkill={(s) => runSkill(s, true)} onSettings={() => setSettingsOpen(true)} />
-        {stackSkills.length > 0 && (
-          <MenuButton icon={<StackIcon />} label="Stack" title="Your local stack">
-            {(close) =>
-              stackSkills.map((s) => (
-                <button key={s.invoke} className="dropdown-item" role="menuitem" onClick={() => (close(), runSkill(s.invoke, true))}>
-                  <span className="dropdown-name mono">{s.invoke}</span>
-                  <span className="dropdown-desc">{s.description}</span>
-                </button>
-              ))
-            }
-          </MenuButton>
+        {/* Screens: each opens a view in the main area. */}
+        <nav className="view-tabs" aria-label="Screens">
+          <button className={`tool${view === 'today' ? ' on' : ''}`} onClick={() => setView('today')} title="Dashboard (⌘J)">
+            <Sun /> <span className="tool-label">Dashboard</span>
+            {needs > 0 && <span className="count red">{needs}</span>}
+          </button>
+          <button className={`tool${view === 'routines' ? ' on' : ''}`} onClick={() => setView('routines')} title="Scheduled tasks">
+            <Clock /> <span className="tool-label">Scheduled</span>
+            {scheduledNew > 0 && <span className="count blue">{scheduledNew}</span>}
+          </button>
+          <button
+            className={`tool${view === 'conversations' ? ' on' : ''}`}
+            onClick={() => {
+              setConvFolder('');
+              setConvFullText(false);
+              setView('conversations');
+            }}
+            title="Claude sessions on this computer: resume any of them here; ⌘P searches everything said in them"
+          >
+            <HistoryIcon /> <span className="tool-label">Resume</span>
+          </button>
+          <button className={`tool${view === 'plans' ? ' on' : ''}`} onClick={() => setView('plans')} title="Plans: read-only Claude pipelines that research a ticket, a pull request or a build and write an overview">
+            <PipelineIcon /> <span className="tool-label">Plans</span>
+            {plansRunning > 0 && <span className="count grey">{plansRunning}…</span>}
+            {plansNew > 0 && <span className="count blue">{plansNew}</span>}
+          </button>
+        </nav>
+        {(state.work.jira.configured || prSide(state.work).configured) && <span className="divider" />}
+        {/* Lists from the connectors: each opens a menu under its button. */}
+        {state.work.jira.configured && (
+          <TicketsMenu state={state} skills={skills} onTicket={openTicket} onResearch={researchTicket} hasSession={(key) => !!sessionFor(key)} onRunSkill={(s) => runSkill(s, true)} onSettings={() => setSettingsOpen(true)} />
+        )}
+        {prSide(state.work).configured && (
+          <PrsMenu state={state} skills={skills} onRunSkill={(s) => runSkill(s, true)} onSettings={() => setSettingsOpen(true)} />
         )}
         <span className="grow" />
         <button className={`tool${palette ? ' on' : ''}`} onClick={() => setPalette(true)} title="Skills (⌘K)">
@@ -544,7 +539,7 @@ export function App() {
         />
 
         <main className="main">
-          {view === 'today' && state.projects.length === 0 && state.sessions.length === 0 && <Welcome busy={busy === 'project'} onAddProject={() => void addProject()} />}
+          {view === 'today' && state.projects.length === 0 && state.sessions.length === 0 && <Welcome busy={busy === 'project'} onAddProject={() => void addProject()} onSettings={() => setSettingsOpen(true)} />}
           {view === 'today' && (state.projects.length > 0 || state.sessions.length > 0) && (
             <TodayView
               state={state}
@@ -685,7 +680,7 @@ export function App() {
             <span className="dot blue" /> New version installed · <span className="update-action">Restart</span>
           </button>
         )}
-        {(state.work.jira.configured || state.work.bitbucket.configured) && (
+        {(state.work.jira.configured || prSide(state.work).configured) && (
           <>
             {state.work.jira.configured && (
               <span className="stat" title={state.work.jira.error || 'Jira'}>
@@ -697,6 +692,12 @@ export function App() {
               <span className="stat" title={state.work.bitbucket.error || 'Bitbucket'}>
                 <span className={`dot ${isOffline(state.work.bitbucket) ? 'grey' : state.work.bitbucket.error ? 'red' : state.work.prs ? 'green' : 'grey'}`} />
                 Bitbucket{isOffline(state.work.bitbucket) ? ' · offline (VPN)' : state.work.prs ? ` · ${state.work.prs.length} PRs${reviewCount ? `, ${reviewCount} to review` : ''}` : ''}
+              </span>
+            )}
+            {state.work.github.configured && (
+              <span className="stat" title={state.work.github.error || 'GitHub (gh CLI)'}>
+                <span className={`dot ${state.work.github.error ? 'red' : state.work.prs ? 'green' : 'grey'}`} />
+                GitHub{state.work.github.error ? ' · error' : state.work.prs ? ` · ${plural(state.work.prs.filter((p) => p.url.includes('github.com')).length, 'PR')}` : ''}
               </span>
             )}
             <RefreshButton work={state.work} />
@@ -779,4 +780,8 @@ export function App() {
       <Toasts toasts={toasts} onDismiss={(id) => setToasts((t) => t.filter((x) => x.id !== id))} />
     </div>
   );
+}
+
+function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
 }

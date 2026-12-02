@@ -323,6 +323,7 @@ function NewPlanForm({ state, defaultProject, prefill, onStarted, onEditPipeline
             <span className="pipe-card-name">{p.name}</span>
             <span className="pipe-card-desc">{p.description}</span>
             <span className="pipe-card-steps">{p.steps.map((s) => s.title).join(' → ')}</span>
+            {p.needs && <span className="pipe-card-needs">Needs {p.needs}</span>}
           </button>
         ))}
       </div>

@@ -1153,7 +1153,7 @@ ipcMain.handle('saveSettings', async (_e, settings: Settings, secrets?: Secrets)
   });
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: settings.openAtLogin });
   void schedulerTick();
-  const integrations = old.jiraSite !== settings.jiraSite || old.jiraEmail !== settings.jiraEmail || old.bitbucketUrl !== settings.bitbucketUrl;
+  const integrations = old.jiraSite !== settings.jiraSite || old.jiraEmail !== settings.jiraEmail || old.bitbucketUrl !== settings.bitbucketUrl || old.github !== settings.github;
   if (secrets && (secrets.jiraToken !== undefined || secrets.bitbucketToken !== undefined)) {
     work.saveSecrets(secrets);
     await readTokens();

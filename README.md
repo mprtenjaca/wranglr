@@ -55,7 +55,9 @@ A *pipeline* is a few steps Claude runs in one headless conversation, strictly r
 ticket, a pull request or a failing build; watch the steps fill a line with every action as it
 happens; read the result as a rendered overview with clickable `file:line` references. Three
 pipelines ship with the app (*Research a ticket*, *Review a PR*, *Investigate a failing build*),
-and you can write your own, or describe one in a sentence and let Claude draft the steps.
+each saying what it needs; and you can write your own, or describe one in a sentence and let
+Claude draft the steps. A run may read files, git, GitHub through `gh` (pull requests, issues,
+Actions runs; never `gh api`), Jira and Confluence, and any read-only MCP tools you allow.
 *Open in Claude Code* continues the research in a normal session.
 
 ### Scheduled tasks
@@ -71,14 +73,16 @@ favourites first. Enter runs one in the Claude on screen; Tab only types it.
 
 ## Connectors (all optional)
 
-Wranglr works fully on its own. Switch on what you use in **Settings**:
+Wranglr works fully on its own. Until a connector is set up, its menu and dashboard cards stay
+hidden and the dashboard offers to connect it. Switch on what you use in **Settings**:
 
 | Connector | What you get |
 |-----------|--------------|
+| **GitHub** (the `gh` CLI, after `gh auth login`) | *PRs*: your open pull requests and those waiting for your review, with approvals, checks, requested changes and conflicts, plus notifications when they change. No token is stored in Wranglr. |
 | **Jira** (site + API token) | *Tickets*: every ticket assigned to you that is not closed, in progress first. Start a session for a ticket in one click; the session header shows its status. |
-| **Bitbucket Data Center** (URL + HTTP token) | *PRs*: your open pull requests and those waiting for your review, with approvals, build and blockers, plus notifications when a build fails, an approval arrives or a new review is asked. |
-| **Extra read-only MCP tools** | Tools a pipeline run may use on top of files, git and Jira/Confluence: code review, build or quality-gate servers, named as you installed them. |
-| **Menu skills** | The skills the *Tickets*, *PRs* and *Stack* menus offer, for example the ones that start your local environment. |
+| **Bitbucket Data Center** (URL + HTTP token) | Bitbucket pull requests in the same *PRs* list, with build status and open tasks. |
+| **Extra read-only MCP tools** | Tools a pipeline run may use on top of files, git, the GitHub CLI and Jira/Confluence: another code host, a CI server, a quality gate, named as you installed them. |
+| **Menu skills** | The skills the *Tickets* and *PRs* menus offer. |
 
 Tokens are kept by the system (the login keychain on macOS, encrypted for your user on Windows)
 and are sent only to the server they belong to. `JIRA_API_TOKEN` and `BITBUCKET_API_TOKEN` from

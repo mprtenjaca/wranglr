@@ -14,6 +14,7 @@ export const DEFAULT_PIPELINES: Pipeline[] = [
     ticketInput: true,
     fileSuffix: 'research',
     builtIn: true,
+    needs: 'Jira in Claude Code (the Atlassian connector)',
     steps: [
       {
         id: 'jira',
@@ -64,10 +65,11 @@ Mark each substantive claim *(know)*, *(think)* or *(guess)*.`,
     name: 'Review a PR',
     description: 'Findings on a pull request, ranked, ready to post as tasks.',
     inputLabel: 'Pull request',
-    inputPlaceholder: 'https://git.example.com/projects/APP/repos/web/pull-requests/42',
+    inputPlaceholder: 'https://github.com/owner/repo/pull/42',
     ticketInput: false,
     fileSuffix: 'review',
     builtIn: true,
+    needs: 'gh for a GitHub pull request; for Bitbucket, its read tools allowed in Settings',
     steps: [
       {
         id: 'pr',
@@ -75,7 +77,7 @@ Mark each substantive claim *(know)*, *(think)* or *(guess)*.`,
         description: 'Description, diff, comments, builds',
         prompt: `Review the pull request {input}. Read-only: post nothing, approve nothing, change no file and no branch.
 
-With the Bitbucket MCP tools read the pull request: its description, every changed file's diff, the existing comments and tasks, and its builds. If it names a Jira ticket, read the ticket with the Atlassian tools. {note}
+Read the pull request: its description, every changed file's diff, the existing comments and tasks, and its builds or checks. For a GitHub pull request use the GitHub CLI: \`gh pr view <url> --comments\`, \`gh pr diff <url>\` and \`gh pr checks <url>\`. For another server (Bitbucket, GitLab, ...) use the MCP tools you have for it. If it names a Jira ticket, read the ticket with the Atlassian tools. {note}
 
 Summarise what the change does, why, and what the reviewers said so far.`,
       },
@@ -113,10 +115,11 @@ Mark each claim *(know)*, *(think)* or *(guess)*.`,
     name: 'Investigate a failing build',
     description: 'Why a build or test failed, where in the code, and a fix.',
     inputLabel: 'Failing build',
-    inputPlaceholder: 'A Jenkins build link, a test name, or a ticket',
+    inputPlaceholder: 'A GitHub Actions run, a CI build link, a test name, or a ticket',
     ticketInput: false,
     fileSuffix: 'investigation',
     builtIn: true,
+    needs: 'gh for GitHub Actions; for another CI server, its read tools allowed in Settings',
     steps: [
       {
         id: 'log',
@@ -124,7 +127,7 @@ Mark each claim *(know)*, *(think)* or *(guess)*.`,
         description: 'What failed, and the first error',
         prompt: `Investigate why this failed: {input}. Read-only: start no build, change no file.
 
-If it is a Jenkins build, read the build and its log with the Jenkins MCP tools, and its test results; if it names a ticket, read the ticket with the Atlassian tools. {note}
+If it is a GitHub Actions run, read it with the GitHub CLI (\`gh run view <url> --log-failed\`, \`gh run view <url>\`); if it is a build on another CI server (Jenkins, GitLab, ...), read the build, its log and its test results with the MCP tools you have for it; if it names a ticket, read the ticket with the Atlassian tools. {note}
 
 Find the first real error (not the follow-on noise) and quote it exactly, with the test or task that failed and since when it fails if you can tell.`,
       },

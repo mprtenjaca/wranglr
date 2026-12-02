@@ -2,6 +2,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import type { BuildState, Secrets, Settings, WorkPr, WorkState, WorkTicket } from '../shared/types';
 import { safeStorage } from 'electron';
+import { loadGithubPrs } from './github';
 import { childEnv } from './terminals';
 
 /** How long one call to Jira or Bitbucket may take; Bitbucket is unreachable off the VPN. */
@@ -31,6 +32,7 @@ function emptyState(): WorkState {
     reviews: null,
     jira: { configured: false, error: '' },
     bitbucket: { configured: false, error: '' },
+    github: { configured: false, error: '' },
     updatedAt: '',
     loading: false,
   };
@@ -328,7 +330,16 @@ export class Work {
   }
 
   async tokens(): Promise<{ jira: TokenSource; bitbucket: TokenSource }> {
-    if (this.fixture) return { jira: 'stored', bitbucket: 'stored' };
+    if (this.fixture) {
+      // A connector the fixture leaves out has no token, as on a fresh install.
+      let data: Record<string, unknown> = {};
+      try {
+        data = JSON.parse(fs.readFileSync(this.fixture, 'utf8')) as Record<string, unknown>;
+      } catch {
+        // no fixture yet
+      }
+      return { jira: 'tickets' in data ? 'stored' : '', bitbucket: 'prs' in data ? 'stored' : '' };
+    }
     const shell = await readShellTokens();
     return {
       jira: this.secrets.has('jira') ? 'stored' : shell.jira ? 'env' : '',
@@ -369,9 +380,25 @@ export class Work {
     if (this.fixture) {
       try {
         const data = JSON.parse(fs.readFileSync(this.fixture, 'utf8')) as Partial<WorkState>;
+        // A list missing from the fixture stands for a connector that is not set up.
+        const jiraOn = 'tickets' in data;
+        const bbOn = 'prs' in data;
+        // GitHub runs for real in a test too (against the fake gh of RP_GH_BIN) when switched on.
+        const gh = this.settings().github ? await loadGithubPrs().then((p) => ({ p, e: '' }), (e) => ({ p: null, e: reason(e, 'github.com') })) : null;
+        if (gh?.p) {
+          data.prs = [...(data.prs ?? []), ...gh.p.mine];
+          data.reviews = [...(data.reviews ?? []), ...gh.p.review];
+        }
         // The fixture can change between loads, so the notifications can be tested on it.
         if (data.prs && data.reviews) for (const change of prChanges({ prs: this.state.prs, reviews: this.state.reviews }, { mine: data.prs, review: data.reviews })) this.onPrChange(change);
-        this.set({ ...emptyState(), ...data, jira: { configured: true, error: '' }, bitbucket: { configured: true, error: '' }, updatedAt: new Date().toISOString() });
+        this.set({
+          ...emptyState(),
+          ...data,
+          jira: { configured: jiraOn, error: '' },
+          bitbucket: { configured: bbOn, error: '' },
+          github: { configured: !!gh, error: gh?.e ?? '' },
+          updatedAt: new Date().toISOString(),
+        });
       } catch (e) {
         this.set({ jira: { configured: true, error: reason(e, 'the fixture') } });
       }
@@ -385,22 +412,32 @@ export class Work {
     const bbToken = this.secrets.get('bitbucket') || shell.bitbucket;
     const jiraOn = !!(settings.jiraSite.trim() && jiraToken && email);
     const bbOn = !!(settings.bitbucketUrl.trim() && bbToken);
+    const ghOn = settings.github;
 
     const host = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
-    const [tickets, prs] = await Promise.all([
+    const [tickets, prs, gh] = await Promise.all([
       jiraOn ? this.loadTickets(settings.jiraSite, email, jiraToken).then((t) => ({ t, e: '' }), (e) => ({ t: null, e: reason(e, host(settings.jiraSite)) })) : Promise.resolve({ t: null, e: '' }),
       bbOn ? this.loadPrs(settings.bitbucketUrl, bbToken).then((p) => ({ p, e: '' }), (e) => ({ p: null, e: reason(e, host(settings.bitbucketUrl)) })) : Promise.resolve({ p: null, e: '' }),
+      ghOn ? loadGithubPrs().then((p) => ({ p, e: '' }), (e) => ({ p: null, e: reason(e, 'github.com') })) : Promise.resolve({ p: null, e: '' }),
     ]);
-    if (prs.p) for (const change of prChanges({ prs: this.state.prs, reviews: this.state.reviews }, prs.p)) this.onPrChange(change);
+    // Bitbucket and GitHub share one list; a side that failed keeps what its last good load found.
+    const prsOn = bbOn || ghOn;
+    const keep = (from: WorkPr[] | null, isGh: boolean) => (from ?? []).filter((p) => p.url.includes('github.com') === isGh);
+    const merged = {
+      mine: [...(bbOn ? prs.p?.mine ?? keep(this.state.prs, false) : []), ...(ghOn ? gh.p?.mine ?? keep(this.state.prs, true) : [])],
+      review: [...(bbOn ? prs.p?.review ?? keep(this.state.reviews, false) : []), ...(ghOn ? gh.p?.review ?? keep(this.state.reviews, true) : [])],
+    };
+    if (prs.p || gh.p) for (const change of prChanges({ prs: this.state.prs, reviews: this.state.reviews }, merged)) this.onPrChange(change);
     const lost = (name: string) => (this.secrets.lost.has(name) ? 'the stored token could not be read after an update; paste it again in Settings' : '');
     this.set({
       // A failed refresh keeps what the last good one found.
       tickets: jiraOn ? tickets.t ?? this.state.tickets : null,
-      prs: bbOn ? prs.p?.mine ?? this.state.prs : null,
-      reviews: bbOn ? prs.p?.review ?? this.state.reviews : null,
+      prs: prsOn ? merged.mine : null,
+      reviews: prsOn ? merged.review : null,
       // A token lost in the move to the keychain shows as an error, not as "not connected".
       jira: { configured: jiraOn || !!lost('jira'), error: tickets.e || (jiraOn ? '' : lost('jira')) },
       bitbucket: { configured: bbOn || !!lost('bitbucket'), error: prs.e || (bbOn ? '' : lost('bitbucket')) },
+      github: { configured: ghOn, error: gh.e },
       updatedAt: new Date().toISOString(),
       loading: false,
     });

@@ -34,6 +34,17 @@ const ALLOWED_TOOLS = [
   'Bash(wc:*)',
   'Bash(head:*)',
   'Bash(git fetch:*)',
+  // GitHub CLI: reading subcommands only (not `gh api`, which can also write).
+  'Bash(gh pr view:*)',
+  'Bash(gh pr diff:*)',
+  'Bash(gh pr checks:*)',
+  'Bash(gh pr list:*)',
+  'Bash(gh issue view:*)',
+  'Bash(gh issue list:*)',
+  'Bash(gh run view:*)',
+  'Bash(gh run list:*)',
+  'Bash(gh repo view:*)',
+  'Bash(gh search:*)',
   'mcp__claude_ai_Atlassian_MCP__getJiraIssue',
   'mcp__claude_ai_Atlassian_MCP__searchJiraIssuesUsingJql',
   'mcp__claude_ai_Atlassian_MCP__listJiraIssueComments',
@@ -115,7 +126,7 @@ function draftPrompt(description: string, example: Pipeline): string {
 
 What a pipeline is: a few steps that Claude Code runs one after another in one headless conversation, read-only, in the folder of a project. Each step's prompt is one turn; the answer of the last step is the overview, saved as docs/notes/<input>-<fileSuffix>.open.md and shown rendered.
 
-At run time Claude may only read: files, search, read-only git (log, show, blame, grep, diff, fetch), Jira and Confluence (Atlassian MCP), and the reading tools of any other MCP server the user allowed in Settings (code review, builds, quality gates, ...). It cannot edit files, post anything or run builds; a step must not ask for that.
+At run time Claude may only read: files, search, read-only git (log, show, blame, grep, diff, fetch), Jira and Confluence (Atlassian MCP), the reading commands of the GitHub CLI (gh pr view/diff/checks, gh issue view/list, gh run view/list, gh search), and the reading tools of any other MCP server the user allowed in Settings (code review, builds, quality gates, ...). It cannot edit files, post anything or run builds; a step must not ask for that.
 
 In a step's prompt these placeholders are filled in: {input} what the run is given; {ticket} the Jira key when the input is a ticket; {summary} the ticket's title; {note} an extra remark the user may type when starting the run (put it in the first step); {folder} the project folder.
 

@@ -201,7 +201,7 @@ input::placeholder { color: var(--dim); }
 .today-title { font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .today-sub { font-size: 12px; color: var(--dim); display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-width: 0; }
 .today-when { white-space: nowrap; }
-.welcome { max-width: 420px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.welcome { max-width: 520px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .welcome h1 { margin: 6px 0 0; font-size: 28px; letter-spacing: -0.02em; }
 .welcome p { margin: 0 0 8px; }
 
@@ -529,6 +529,8 @@ button.chip.branch:hover .branch-name { text-decoration: underline; }
 /* ---- settings ---- */
 .modal { max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
 .modal > .form { overflow-y: auto; }
+/* A long form scrolls; its fields keep their height instead of being squeezed to fit. */
+.form > * { flex-shrink: 0; }
 .section-gap { margin-top: 18px; font-weight: 600; color: var(--text); }
 .token-row { display: flex; gap: 8px; align-items: center; }
 
@@ -551,6 +553,7 @@ button.chip.branch:hover .branch-name { text-decoration: underline; }
 .pipe-card-name { font-weight: 600; }
 .pipe-card-desc { font-size: 12.5px; color: var(--muted); }
 .pipe-card-steps { margin-top: 4px; font: 11.5px var(--mono); color: var(--dim); }
+.pipe-card-needs { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
 .pipe-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
 .pipe-step { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 12px; background: var(--raised); border: 1px solid var(--selected); }
 .pipe-step-head { display: flex; align-items: center; gap: 8px; }
@@ -701,3 +704,26 @@ button.chip.branch:hover .branch-name { text-decoration: underline; }
 /* ---- a narrow window keeps the icons, drops the words ---- */
 @media (max-width: 1320px) { .toolbar > .tool .tool-label { display: none; } }
 @media (max-width: 1140px) { .toolbar .tool-label { display: none; } .statusbar .keys { display: none; } }
+
+/* ---- toolbar: screens as one tab group, connector lists as menus ---- */
+.view-tabs { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 12px; background: var(--hover); border: 1px solid var(--line); -webkit-app-region: no-drag; }
+.view-tabs .tool { height: 32px; padding: 0 11px; border-radius: 9px; color: var(--muted); }
+.view-tabs .tool:hover { color: var(--text); background: var(--selected); }
+.view-tabs .tool.on { color: var(--text); background: var(--raised); box-shadow: 0 0 0 1px var(--line-2), 0 1px 2px rgba(0, 0, 0, 0.25); }
+.toolbar .menu-wrap > .tool { height: 34px; border: 1px solid var(--line-2); border-radius: 10px; }
+.toolbar .menu-wrap > .tool.on { border-color: var(--dim); }
+
+/* ---- dashboard: offers to connect what is not connected yet ---- */
+.connect-strip { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.connect-offer { flex: 1 1 320px; display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px dashed var(--line-2); border-radius: 14px; color: var(--muted); text-align: left; font-size: 13.5px; line-height: 1.45; }
+.connect-offer b { color: var(--text); font-weight: 600; }
+.connect-offer:hover { border-color: var(--dim); background: var(--hover); }
+.connect-plus { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; background: var(--selected); color: var(--text); font-size: 16px; }
+.connect-go { flex: none; margin-left: auto; color: var(--blue); font-size: 13px; }
+
+/* ---- first start ---- */
+.welcome-steps { list-style: none; margin: 6px 0 10px; padding: 0; display: flex; flex-direction: column; gap: 10px; width: 100%; text-align: left; }
+.welcome-steps li { display: flex; gap: 14px; align-items: flex-start; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--raised); }
+.welcome-steps li > span:last-child { display: flex; flex-direction: column; gap: 3px; font-size: 13.5px; line-height: 1.45; }
+.welcome-num { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--selected); font-size: 13px; font-weight: 600; }
+.welcome-note { font-size: 12.5px; margin-top: 4px !important; }

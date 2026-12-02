@@ -105,6 +105,7 @@ async function launch() {
       RP_GENERAL_FOLDER: GENERAL,
       RP_WORK_FIXTURE: WORK,
       RP_EXTRA_SKILLS: SKILLS,
+      RP_GH_BIN: path.join(FIX, 'fake-gh.sh'),
       // Research steps run this instead of claude: no tokens, fixed answers, arguments logged.
       RP_CLAUDE_BIN: path.join(FIX, 'fake-claude.sh'),
       RP_FAKE_CLAUDE_LOG: path.join(FIX, 'fake-claude.log'),
@@ -139,6 +140,20 @@ function setupFixture() {
   // The fake claude runs on this test's own node: the PATH the app gives its children may find
   // another one first (a Homebrew node can be broken).
   fs.writeFileSync(path.join(FIX, 'fake-claude.sh'), `#!/bin/sh\nexec "${process.execPath}" "${path.join(ROOT, 'e2e', 'fake-claude.mjs')}" "$@"\n`, { mode: 0o755 });
+  // A fake GitHub CLI (RP_GH_BIN): answers the calls the GitHub connector makes.
+  fs.writeFileSync(
+    path.join(FIX, 'fake-gh.mjs'),
+    `const a = process.argv.slice(2).join(' ');
+const hit = (n, t, author) => ({ number: n, title: t, url: 'https://github.com/octo/app/pull/' + n, updatedAt: new Date().toISOString(), repository: { nameWithOwner: 'octo/app' }, author: { login: author } });
+if (a.startsWith('api user')) console.log('me');
+else if (a.includes('--author=@me')) console.log(JSON.stringify([hit(21, 'Add search to the docs', 'me')]));
+else if (a.includes('--review-requested=@me')) console.log(JSON.stringify([hit(22, 'Faster start-up', 'kim')]));
+else if (a.startsWith('pr view') && a.includes('/21')) console.log(JSON.stringify({ headRefName: 'feature/DOC-5-search', reviewDecision: 'CHANGES_REQUESTED', mergeable: 'MERGEABLE', author: { login: 'me' }, latestReviews: [{ author: { login: 'kim' }, state: 'CHANGES_REQUESTED' }, { author: { login: 'lee' }, state: 'APPROVED' }], reviewRequests: [], statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'FAILURE' }, { status: 'COMPLETED', conclusion: 'SUCCESS' }] }));
+else if (a.startsWith('pr view')) console.log(JSON.stringify({ headRefName: 'perf/startup', reviewDecision: '', mergeable: 'CONFLICTING', author: { login: 'kim', name: 'Kim' }, latestReviews: [], reviewRequests: [{ login: 'me' }], statusCheckRollup: [{ status: 'IN_PROGRESS' }] }));
+else { console.error('unexpected: ' + a); process.exit(1); }
+`,
+  );
+  fs.writeFileSync(path.join(FIX, 'fake-gh.sh'), `#!/bin/sh\nexec "${process.execPath}" "${path.join(FIX, 'fake-gh.mjs')}" "$@"\n`, { mode: 0o755 });
   const pr = { repo: 'E2E/repo', author: 'Someone', reviewers: 3, needsWork: false, openTasks: 0, conflicted: false, updated: new Date().toISOString() };
   fs.writeFileSync(
     WORK,
@@ -170,6 +185,8 @@ async function main() {
 
   await check('first start is empty and asks for a project', async () => {
     await page.getByText('Add your first project').waitFor({ timeout: 10000 });
+    await page.getByRole('heading', { name: 'Welcome to Wranglr' }).waitFor();
+    await shot('0-welcome');
     const s = state();
     if (s.sessions.length || s.projects.length) throw new Error('expected no project and no session');
   });
@@ -645,6 +662,7 @@ async function main() {
     if (calls.length !== 3) throw new Error(`${calls.length} claude runs`);
     if (calls[0].args.indexOf('--session-id') < 0 || calls.slice(1).some((c) => c.args[c.args.indexOf('--resume') + 1] !== plan.claudeSessionId)) throw new Error('steps not in one conversation');
     if (calls.some((c) => !c.args.includes('dontAsk') || !c.args.includes('Edit') || c.args.indexOf('--disallowedTools') < 0)) throw new Error('a step was not read-only');
+    if (calls.some((c) => !c.args.includes('Bash(gh pr diff:*)') || c.args.some((a) => a.startsWith('Bash(gh api')))) throw new Error('the GitHub CLI reading commands are not allowed, or gh api is');
     await page.locator('.page').getByRole('button', { name: /Open in Claude Code/ }).waitFor();
     // Post to Jira: shown first, then posted (a test run only logs it).
     await page.getByRole('button', { name: /Post to Jira/ }).click();
@@ -741,6 +759,48 @@ async function main() {
     await waitFor('the drafted pipeline to be gone', () => !state().settings.pipelines.some((p) => p.name === 'Customer impact'), 5000);
     await page.locator('.toolbar').getByRole('button', { name: /Dashboard/ }).click();
     return 'drafted from a plain sentence, ticket input and 3 steps, rewrite asked first, saved, deleted';
+  });
+
+  await check('GitHub through gh: switched on in Settings, its PRs join the lists with checks, reviews and conflicts', async () => {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('checkbox', { name: /Pull requests from GitHub/ }).check();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    // The PR lists are not stored in state.json: read them off the dashboard.
+    const mine = page.locator('.card .work-row', { hasText: 'Add search to the docs' });
+    const review = page.locator('.card .work-row', { hasText: 'Faster start-up' });
+    await mine.waitFor({ timeout: 10000 });
+    const mineText = await mine.innerText();
+    if (!/DOC-5/.test(mineText) || !/1\/2/.test(mineText) || !/needs work/.test(mineText) || !(await mine.locator('.build.b-failed').count())) throw new Error(`mine: ${mineText.replace(/\s+/g, ' ')}`);
+    const reviewText = await review.innerText();
+    if (!/Kim:/.test(reviewText) || !/conflict/.test(reviewText) || !/to review/.test(reviewText) || !(await review.locator('.build.b-running').count())) throw new Error(`review: ${reviewText.replace(/\s+/g, ' ')}`);
+    if (!(await page.locator('.card .work-row', { hasText: 'Fix CORE-1' }).count())) throw new Error('the Bitbucket PRs were dropped');
+    await page.locator('.statusbar', { hasText: 'GitHub · 1 PR' }).waitFor({ timeout: 3000 });
+    await page.locator('.toolbar').getByRole('button', { name: /PRs/ }).click();
+    await page.locator('.dropdown .work-row', { hasText: 'Add search to the docs' }).waitFor({ timeout: 3000 });
+    await shot('8-github-prs');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('checkbox', { name: /Pull requests from GitHub/ }).uncheck();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await waitFor('the GitHub pull requests to go', async () => !(await page.locator('.card .work-row', { hasText: 'Add search to the docs' }).count()), 10000);
+    return 'failed checks, changes requested, 1 of 2 approved, ticket from the branch; conflict and running checks on the review';
+  });
+
+  await check('not connected: Tickets menu and card hidden, the dashboard offers to connect; back when connected', async () => {
+    const data = JSON.parse(fs.readFileSync(WORK, 'utf8'));
+    const { tickets, ...rest } = data;
+    fs.writeFileSync(WORK, JSON.stringify(rest));
+    await page.locator('.statusbar').getByRole('button', { name: 'Load again' }).click();
+    await page.locator('.connect-offer', { hasText: 'Connect Jira' }).waitFor({ timeout: 5000 });
+    if (await page.locator('.toolbar').getByRole('button', { name: /Tickets/ }).count()) throw new Error('the Tickets menu shows without Jira');
+    if (await page.locator('.card h2', { hasText: 'My tickets' }).count()) throw new Error('the tickets card shows without Jira');
+    if (await page.locator('.connect-offer', { hasText: 'GitHub or Bitbucket' }).count()) throw new Error('offers pull requests although Bitbucket is connected');
+    await shot('9-connect-offer');
+    fs.writeFileSync(WORK, JSON.stringify({ ...rest, tickets }));
+    await page.locator('.statusbar').getByRole('button', { name: 'Load again' }).click();
+    await page.locator('.toolbar').getByRole('button', { name: /Tickets/ }).waitFor({ timeout: 5000 });
+    if (await page.locator('.connect-offer').count()) throw new Error('still offers to connect');
+    return 'hidden without Jira, offer shown, back after connecting';
   });
 
   await check('Bitbucket: a failed build on your PR and a new review ask become notifications', async () => {

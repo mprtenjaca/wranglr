@@ -91,6 +91,14 @@ export function isOffline(side: WorkState['jira']): boolean {
   return side.error.startsWith('not reachable');
 }
 
+/** Bitbucket and GitHub as one source of pull requests: connected when either is, with both errors. */
+export function prSide(work: WorkState): WorkState['jira'] {
+  return {
+    configured: work.bitbucket.configured || work.github.configured,
+    error: [work.bitbucket.error, work.github.error].filter(Boolean).join('; '),
+  };
+}
+
 /** Above a list that was loaded before the server stopped answering. */
 function StaleNote({ side }: { side: WorkState['jira'] }) {
   return isOffline(side) ? <div className="dropdown-empty">{side.error.split('. ')[0]}; showing the last list.</div> : null;
@@ -227,8 +235,8 @@ export function PrsMenu({ state, skills, onRunSkill, onSettings }: { state: AppS
             Yours
             <RefreshButton work={state.work} />
           </div>
-          {prs !== null && <StaleNote side={state.work.bitbucket} />}
-          {prs === null ? <Missing what="pull requests" side={state.work.bitbucket} onSettings={() => (close(), onSettings())} /> : prs.length === 0 ? <div className="dropdown-empty">No open pull requests.</div> : prs.map((p) => <PrRow key={`${p.repo}#${p.id}`} pr={p} />)}
+          {prs !== null && <StaleNote side={prSide(state.work)} />}
+          {prs === null ? <Missing what="pull requests" side={prSide(state.work)} onSettings={() => (close(), onSettings())} /> : prs.length === 0 ? <div className="dropdown-empty">No open pull requests.</div> : prs.map((p) => <PrRow key={`${p.repo}#${p.id}`} pr={p} />)}
           {reviews !== null && (
             <>
               <div className="dropdown-section">To review</div>
@@ -291,7 +299,7 @@ export function PrsCard({ state, review, onSettings }: { state: AppState; review
         <span className="muted">{shown?.length ?? ''}</span>
       </div>
       {shown === null ? (
-        <CardMissing side={state.work.bitbucket} what="pull requests" onSettings={onSettings} />
+        <CardMissing side={prSide(state.work)} what="pull requests" onSettings={onSettings} />
       ) : shown.length === 0 ? (
         <p className="card-empty">{review ? 'Nothing waits for your review.' : 'No open pull requests.'}</p>
       ) : (

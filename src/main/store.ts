@@ -46,7 +46,8 @@ export function defaultSettings(): Settings {
     jiraEmail: '',
     bitbucketUrl: '',
     planTools: [],
-    menuSkills: { ticket: [], pr: [], stack: [] },
+    github: false,
+    menuSkills: { ticket: [], pr: [] },
     pipelines: defaultPipelines(),
     routines: [
       {
@@ -141,7 +142,8 @@ export class Store {
       // first start, or an unreadable file: begin empty
     }
     const settings = { ...defaults, ...(parsed.settings ?? {}) };
-    settings.menuSkills = { ...defaults.menuSkills, ...(parsed.settings?.menuSkills ?? {}) };
+    // The Stack menu was removed; its skills are dropped.
+    settings.menuSkills = { ticket: parsed.settings?.menuSkills?.ticket ?? [], pr: parsed.settings?.menuSkills?.pr ?? [] };
     // An install from before the question existed has notifications set up already.
     if (parsed.settings && parsed.settings.notificationsAsked === undefined) settings.notificationsAsked = true;
     // Pipelines: the stored ones; before they existed, the shipped ones with the Research step
@@ -153,6 +155,8 @@ export class Store {
       for (const step of research?.steps ?? []) if (old.planPrompts[step.id]) step.prompt = old.planPrompts[step.id];
     }
     for (const shipped of defaultPipelines()) if (!pipelines.some((p) => p.id === shipped.id)) pipelines = [...pipelines, shipped];
+    // A built-in pipeline stored before `needs` existed takes it from the shipped one.
+    pipelines = pipelines.map((p) => (p.builtIn && p.needs === undefined ? { ...p, needs: DEFAULT_PIPELINES.find((d) => d.id === p.id)?.needs ?? '' } : p));
     settings.pipelines = pipelines;
     delete (settings as { planPrompts?: unknown }).planPrompts;
     const research = DEFAULT_PIPELINES[0];

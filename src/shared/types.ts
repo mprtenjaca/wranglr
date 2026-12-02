@@ -108,13 +108,15 @@ export interface WorkPr {
   updated: string;
 }
 
-/** What the app knows from Jira and Bitbucket. `null` lists were never loaded. */
+/** What the app knows from Jira, Bitbucket and GitHub. `null` lists were never loaded. */
 export interface WorkState {
   tickets: WorkTicket[] | null;
   prs: WorkPr[] | null;
   reviews: WorkPr[] | null;
   jira: { configured: boolean; error: string };
   bitbucket: { configured: boolean; error: string };
+  /** GitHub through the `gh` CLI; its pull requests join the same lists as Bitbucket's. */
+  github: { configured: boolean; error: string };
   /** ISO time of the last refresh; empty before the first. */
   updatedAt: string;
   loading: boolean;
@@ -148,6 +150,8 @@ export interface Pipeline {
   steps: PipelineStep[];
   /** Shipped with the app; can be changed and reset. */
   builtIn: boolean;
+  /** What a run needs to work well (a connector, a CLI), shown on its card; empty for none. */
+  needs?: string;
 }
 
 /** One thing a research step did. */
@@ -271,6 +275,8 @@ export interface Settings {
   jiraEmail: string;
   /** e.g. https://git.example.com (Bitbucket Data Center); empty turns the PR lists off. */
   bitbucketUrl: string;
+  /** Load pull requests from GitHub with the `gh` CLI (its own login, no token here). */
+  github: boolean;
   /** The pipelines Plans offers: the built-in ones (possibly changed) and the user's own. */
   pipelines: Pipeline[];
   /**
@@ -278,8 +284,8 @@ export interface Settings {
    * e.g. `mcp__jenkins__get_build`. The names depend on how the MCP servers are installed.
    */
   planTools: string[];
-  /** Skills (by name) the toolbar menus offer: under Tickets, under PRs, and in the Stack menu. */
-  menuSkills: { ticket: string[]; pr: string[]; stack: string[] };
+  /** Skills (by name) the toolbar menus offer: under Tickets and under PRs. */
+  menuSkills: { ticket: string[]; pr: string[] };
 }
 
 export interface AppState {
