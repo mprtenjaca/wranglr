@@ -702,7 +702,7 @@ export function Welcome({ busy, onAddProject, onSettings }: { busy: boolean; onA
   return (
     <div className="page center">
       <div className="welcome">
-        <Logo size={44} />
+        <Logo size={72} />
         <h1>Welcome to Wranglr</h1>
         <p className="muted">All your Claude Code sessions in one window, grouped by project.</p>
         <ol className="welcome-steps">

@@ -186,6 +186,9 @@ async function main() {
   await check('first start is empty and asks for a project', async () => {
     await page.getByText('Add your first project').waitFor({ timeout: 10000 });
     await page.getByRole('heading', { name: 'Welcome to Wranglr' }).waitFor();
+    // The logo is an image file: it must load from the built app, in the toolbar and on the welcome page.
+    const logos = await page.locator('img.logo').evaluateAll((imgs) => imgs.map((i) => i.naturalWidth));
+    if (logos.length !== 2 || logos.some((w) => !w)) throw new Error(`logo images: ${JSON.stringify(logos)}`);
     await shot('0-welcome');
     const s = state();
     if (s.sessions.length || s.projects.length) throw new Error('expected no project and no session');

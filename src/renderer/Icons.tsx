@@ -1,3 +1,4 @@
+import logoUrl from './logo.png';
 import type { LiveStatus } from '../shared/types';
 
 type P = { size?: number };
@@ -101,21 +102,8 @@ export const Trash = ({ size = 14 }: P) => (
     <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" />
   </svg>
 );
-/** A W drawn with one rope that ends in a knot, as in the app icon. */
-export const Logo = ({ size = 22 }: P) => (
-  <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden="true">
-    <rect x="1" y="1" width="18" height="18" rx="5.5" fill="var(--text)" />
-    <path
-      d="M3.9 7.1c.7-.6 1.5-.4 1.8.7l1.8 5.6c.2.6.8.6 1 0L10 9.4l1.5 4c.2.6.8.6 1 0l1.8-5.6c.4-1 1-1.6 1.8-1.8"
-      fill="none"
-      stroke="var(--chrome)"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-    <circle cx="16.1" cy="6" r="1.4" fill="var(--claude)" />
-  </svg>
-);
+/** The app icon's tile, small: a longhorn on a dark tile (build/make-icon.cjs renders logo.png). */
+export const Logo = ({ size = 26 }: P) => <img className="logo" src={logoUrl} width={size} height={size} alt="" aria-hidden="true" draggable={false} />;
 
 export const TerminalIcon = ({ size = 16 }: P) => (
   <svg width={size} height={size} viewBox="0 0 16 16" {...stroke} aria-hidden="true">
