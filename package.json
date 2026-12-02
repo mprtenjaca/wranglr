@@ -1,0 +1,74 @@
+{
+  "name": "wranglr",
+  "productName": "Wranglr",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Desktop app for Claude Code sessions: projects, sessions that come back after a restart, skills and scheduled routines.",
+  "main": "dist/main/main.js",
+  "scripts": {
+    "build:main": "esbuild src/main/main.ts src/main/preload.ts --bundle --platform=node --target=node20 --format=cjs --outdir=dist/main --external:electron --external:@lydell/node-pty",
+    "build:renderer": "vite build",
+    "build": "npm run build:main && npm run build:renderer",
+    "start": "npm run build && electron .",
+    "typecheck": "tsc --noEmit",
+    "icon": "electron build/make-icon.cjs && mkdir -p build/icon.iconset && for s in 16 32 64 128 256 512; do sips -z $s $s build/icon.png --out build/icon.iconset/icon_${s}x${s}.png >/dev/null; d=$((s*2)); sips -z $d $d build/icon.png --out build/icon.iconset/icon_${s}x${s}@2x.png >/dev/null; done && iconutil -c icns build/icon.iconset -o build/icon.icns && rm -rf build/icon.iconset",
+    "dist": "npm run build && electron-builder --mac dir --arm64",
+    "dist:win": "npm run build && electron-builder --win dir --x64",
+    "install-app": "npm run dist && codesign --force --deep -s - \"release/mac-arm64/Wranglr.app\" && rm -rf \"$HOME/Applications/Wranglr.app\" && mkdir -p \"$HOME/Applications\" && cp -R \"release/mac-arm64/Wranglr.app\" \"$HOME/Applications/\"",
+    "e2e": "npm run build && node e2e/run.mjs"
+  },
+  "build": {
+    "appId": "dev.local.wranglr",
+    "productName": "Wranglr",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/@lydell/node-pty*/**"
+    ],
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        "dir"
+      ]
+    },
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "icon": "build/icon.icns",
+      "identity": null,
+      "target": [
+        "dir"
+      ]
+    }
+  },
+  "dependencies": {
+    "@fontsource/inter": "^5.3.0",
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@lydell/node-pty": "^1.2.0-beta.18",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/addon-web-links": "^0.12.0",
+    "@xterm/addon-webgl": "^0.19.0",
+    "@xterm/xterm": "^6.0.0",
+    "dompurify": "^3.5.0",
+    "marked": "^18.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "electron": "^41.7.1",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.65.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  }
+}
