@@ -714,7 +714,7 @@ async function main() {
     await page.getByRole('button', { name: 'New run' }).click();
     if (await page.locator('.pipe-card', { hasText: 'New pipeline' }).count()) throw new Error('a pipeline without steps is offered for a run');
     await page.locator('.routine-item', { hasText: 'New pipeline' }).last().click();
-    await page.getByLabel('Describe the pipeline').fill('uzmi tiket i reci koje kupce dira');
+    await page.getByLabel('Describe the pipeline').fill('take the ticket and tell me which customers it touches');
     await shot('7-describe');
     // No steps yet, so nothing to replace: generated without asking.
     await page.getByRole('button', { name: 'Generate', exact: true }).click();
@@ -740,7 +740,7 @@ async function main() {
     await page.getByRole('dialog', { name: /Delete "Customer impact"/ }).getByRole('button', { name: 'Delete pipeline' }).click();
     await waitFor('the drafted pipeline to be gone', () => !state().settings.pipelines.some((p) => p.name === 'Customer impact'), 5000);
     await page.locator('.toolbar').getByRole('button', { name: /Dashboard/ }).click();
-    return 'drafted from Croatian words, ticket input and 3 steps, rewrite asked first, saved, deleted';
+    return 'drafted from a plain sentence, ticket input and 3 steps, rewrite asked first, saved, deleted';
   });
 
   await check('Bitbucket: a failed build on your PR and a new review ask become notifications', async () => {
