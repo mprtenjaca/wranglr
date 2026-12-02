@@ -224,7 +224,7 @@ function LookedAt({ plan, jiraSite, onOpenFile }: { plan: Plan; jiraSite: string
           <ul className="looked-files">
             {files.slice(0, 60).map((f) => (
               <li key={f}>
-                <button onClick={() => onOpenFile(f)} title={`${f}\nOpen in IntelliJ`}>
+                <button onClick={() => onOpenFile(f)} title={`${f}\nOpen the file`}>
                   <span className="lf-name">{f.split('/').pop()}</span>
                   <span className="lf-dir">{rel(f).split('/').slice(0, -1).join('/')}</span>
                 </button>
@@ -243,8 +243,14 @@ function planIcon(plan: Plan) {
   return <StepIcon status={plan.status === 'running' ? (running ? 'running' : 'waiting') : plan.status} />;
 }
 
-/** A `code` span that names a file, optionally with a line: `Foo.java:42`, `src/a/b.ts`. */
-const FILE_REF = /^[\w$@.\-/]+\.(java|kt|kts|groovy|gradle|ts|tsx|js|mjs|cjs|xml|properties|sql|md|json|ya?ml|bo|paramvo|domvo|struct|html|css|scss|py|sh)(:\d+(?:-\d+)?)?$/i;
+/**
+ * A `code` span that names a file: `src/a/b.ts`, `Foo.java:42`. Without a line, only names with a
+ * common source extension count (a span like `settings.pipelines` is not a file); with a line
+ * (`name.ext:42`), any extension does.
+ */
+const KNOWN_FILE = /^[\w$@.\-/]+\.(java|kt|kts|groovy|gradle|ts|tsx|js|jsx|mjs|cjs|go|rs|rb|py|php|cs|c|h|cpp|hpp|swift|xml|properties|sql|md|txt|json|ya?ml|toml|html|css|scss|vue|svelte|sh)$/i;
+const FILE_WITH_LINE = /^[\w$@.\-/]+\.[a-z][a-z0-9]{0,11}:\d+(?:-\d+)?$/i;
+const isFileRef = (text: string) => KNOWN_FILE.test(text) || FILE_WITH_LINE.test(text);
 
 /**
  * Markdown from Claude, which read Jira and code other people wrote: rendered, then cleaned of
@@ -255,9 +261,9 @@ function Markdown({ text, onFileRef }: { text: string; onFileRef(ref: string): v
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     box.current?.querySelectorAll('code').forEach((c) => {
-      if (c.parentElement?.tagName !== 'PRE' && FILE_REF.test(c.textContent?.trim() ?? '')) {
+      if (c.parentElement?.tagName !== 'PRE' && isFileRef(c.textContent?.trim() ?? '')) {
         c.classList.add('file-ref');
-        c.title = 'Open in IntelliJ';
+        c.title = 'Open the file';
       }
     });
   }, [html]);
