@@ -32,11 +32,16 @@ Measured with a real Claude Code 2.1.341 and two background agents (hooks loggin
 
 - **Background work comes from the Stop hook's `background_tasks`**, nothing else. Running
   subagents and other running tasks are kept per session (live, not in `state.json`), replaced on
-  every Stop, and cleared when Claude starts a new conversation, leaves or the terminal exits.
+  every Stop, and cleared when Claude starts a new conversation (not after `/compact`, the same
+  conversation), leaves or the terminal exits.
 - **The state stays as it is** ("ready" while Claude waits). Beside it stands "2 agents" (yellow)
   or "1 task" (dim) in the Dashboard rows and the session header; the sidebar's narrow line names
   the agents only, so the branch stays visible. The tooltip names each one. The legend does not
   change (its icons stand still).
+- **On the Dashboard such a session is under Working** (with ✳ and "ready · 2 agents", no spinner)
+  rather than Recent, unless it needs the user. The status bar's and the Dashboard tab's counts stay
+  as they were. A Dashboard row has the ticket at the end of its title line, so the line under it
+  holds only state, background work, time and project.
 - **"Done" waits** while subagents run: a Stop that lists running subagents neither marks the
   session done nor notifies. The turn that ends with none left does. Other tasks (a dev server, a
   monitor) do not hold "done" back, since they may run for hours.
@@ -44,8 +49,12 @@ Measured with a real Claude Code 2.1.341 and two background agents (hooks loggin
   result is not kept, a load 30 s later tries again (at most 10 times in a row, then every regular
   round), and the shell may take 20 s. A shell that answered before keeps its tokens when a later
   ask fails.
-- **The keychain** keeps only "no such item" (exit 44) as a fact; any other failure is asked again.
-- **"Load again"** forgets a missing token and asks the shell and the keychain once more.
+- **The shell is asked only for what is missing**: when the keychain holds both tokens and Settings
+  the Jira email, a load does not wait for the shell.
+- **The keychain** keeps only "no such item" (exit 44) as a fact; any other failure is asked again
+  on the next load, not on every read (each read blocks the main process for up to 5 s).
+- **"Load again"** forgets a missing token and asks the shell and the keychain once more, after a
+  load already running, so that the new answers are the ones used.
 - On the VPN with a server that did not answer, the scheduler tick (30 s) loads again; the focus
   refresh ignores the age of a load that ended offline.
 
@@ -68,6 +77,8 @@ Measured with a real Claude Code 2.1.341 and two background agents (hooks loggin
   login shell that sleeps 25 s on its first run plus a local stub for Bitbucket goes from
   "not connected" to connected after about 55 s without a restart (old code: stayed disconnected,
   no request made); a stub that is down at start and up after 15 s, with a VPN host that resolves,
-  is loaded 16 s after it came up (old code: still offline 65 s later). The e2e drives the tag and
-  the held-back "done" with fake hooks. A connected-but-offline failure that does not recover is
+  is loaded 16 s after it came up (old code: still offline 65 s later). The e2e drives the tag, the
+  Working card and the held-back "done" with fake hooks, and the first check with a second app:
+  a fake login shell (`RP_SHELL_BIN`) that does not answer the first time, and a local stand-in for
+  Bitbucket (skipped when a Bitbucket token is in the keychain). A connected-but-offline failure that does not recover is
   not reproduced and not addressed; the load itself still has no overall time limit.

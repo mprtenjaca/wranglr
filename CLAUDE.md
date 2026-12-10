@@ -22,8 +22,8 @@ end-to-end test. No Rust, no herdr, no Synapse at runtime.
 
 | Item | Status | Notes |
 |------|--------|-------|
-| Installed build in `~/Applications/Wranglr.app` | In Progress | Last install 2026-12-10 10:11, e2e 41 passed and 1 skipped (the VPN check, no `E2E_VPN_HOST`) on exactly that code. The user restarts it from the status bar ("New version installed · Restart"). |
-| Background agents beside the state | Done | Record 006. Seen by the user with real test agents (2 → 1 → none). Open idea: put such a session in the Dashboard's Working card (✳, "ready · 2 agents"), offered, not decided. |
+| Installed build in `~/Applications/Wranglr.app` | In Progress | Last install 2026-12-10 10:52, e2e 42 passed and 1 skipped (the VPN check, no `E2E_VPN_HOST`) on exactly that code. The user restarts it from the status bar ("New version installed · Restart"). |
+| Background agents beside the state | Done | Record 006. Seen by the user with real test agents (2 → 1 → none). Since the review of 2026-12-10 such a session is also under the Dashboard's Working card, and a row's ticket stands at the end of its title; not yet seen by the user. |
 | Connectors lost until a restart | In Progress | Record 006: the login shell is asked again, Load again re-reads missing tokens, offline loads retry on the VPN. Verified with scratch checks; the cause of the reported morning is not proven, and a connected-but-offline failure is not reproduced. |
 | Crash on quit | Open | 2026-12-08 10:43 SIGABRT in `pty.node` (a node-pty callback threw), report in `~/Library/Logs/DiagnosticReports`. Not looked into. |
 | Not yet seen in real use | Open | The stale-"working" rule (Record 004, rule 3); a timed task after runs by hand; "Describe it" in the pipeline editor; the GitHub connector against real GitHub (so far only the e2e's fake `gh`); the Review a PR and Investigate a failing build pipelines on real data; Post to Jira (needs a token that may write comments); PR notifications; the split; ⌘P search on the user's transcripts. |
@@ -56,7 +56,7 @@ end-to-end test. No Rust, no herdr, no Synapse at runtime.
 | 2026-12-01 | Plans: pipelines are data (`settings.pipelines`, three built in), a run is one headless read-only Claude conversation (`claude -p`, `dontAsk`, an allow list, writing tools refused), the last step's answer is the overview in `docs/notes/`. | `docs/records/002-plans-pipelines.md`. |
 | 2026-12-01 | Jira and Bitbucket are read in the main process; tokens in the login keychain through `security`, not safeStorage; shell tokens from `zsh -ilc`; Jira auth checked on `/myself` first; PR notifications from diffing two loads. | `docs/records/003-jira-bitbucket-and-tokens.md`. |
 | 2026-12-10 | Background work comes from the Stop hook's `background_tasks` (not SubagentStart/Stop); the state stays, "2 agents" (yellow) or "1 task" (dim) stands beside it; "done" waits while subagents run; the sidebar shows agents only. The legend's icons stand still. | `docs/records/006-background-agents-and-shell-tokens.md`. |
-| 2026-12-10 | A login shell that did not hand over the tokens is asked again (30 s, up to 10 times, 20 s limit), its last good answer is kept; the keychain keeps only "no such item"; Load again re-reads missing tokens; offline on the VPN retries every scheduler tick. | `docs/records/006-background-agents-and-shell-tokens.md`. |
+| 2026-12-10 | A login shell that did not hand over the tokens is asked again (30 s, up to 10 times, 20 s limit), its last good answer is kept, and it is asked only for what is missing; the keychain keeps only "no such item" (other failures are asked once per load); Load again re-reads missing tokens after a running load; offline on the VPN retries every scheduler tick. | `docs/records/006-background-agents-and-shell-tokens.md`. |
 | 2026-12-02 | An interrupted turn (no Stop hook) is ended by the terminal title, the transcript or a stale title; the worktree chip follows the last repository touch of a turn. | `docs/records/004-turn-state-and-worktree-following.md`. |
 | 2026-12-02 | Connectors are optional and hidden until set up; GitHub through the `gh` CLI; what differs per workplace (`planTools`, `menuSkills`) is a setting; nothing company-specific in the repository; commits with the user's personal address. | `docs/records/005-optional-connectors-and-a-neutral-repository.md`. |
 | 2026-12-02 | The session's ticket field shows the ticket as seen (also one read from the branch). Emptying it stores `ticketOff` (none shown, though the branch names one); typing the branch's key back follows the branch again; a newly entered worktree resets `ticketOff`. | Emptying the field fell back to the branch, so the user could not get rid of a ticket the branch named. |
@@ -98,7 +98,7 @@ npm run icon         # macOS: build/icon.png, build/icon.icns and src/renderer/l
 - Dev switches: `RP_USER_DATA`, `RP_GENERAL_FOLDER`, `RP_NO_RESUME`, `RP_DEBUG` (hook, notify, chime,
   ide log plus raw terminal output per session), `RP_HIDDEN`, `RP_E2E_PICK_FOLDER`, `RP_SCREENSHOT`,
   `RP_WIDTH` (window width), `RP_NO_WORK`, `RP_WORK_FIXTURE`, `RP_CLAUDE_BIN`, `RP_GH_BIN`,
-  `RP_EXTRA_SKILLS`.
+  `RP_EXTRA_SKILLS`, `RP_SHELL_BIN` (the login shell asked for tokens).
 - Layout checks on the user's real state: copy `state.json` from the app's data folder to a scratch
   folder, set every `claudeActive` to false and no selected session (else `claude --resume` runs on
   a conversation the user has open), then `RP_USER_DATA=<scratch> RP_NO_RESUME=1 RP_NO_WORK=1

@@ -309,10 +309,6 @@ function isLooking(id: string): boolean {
 }
 
 /**
- * A finished turn needs no attention call when its session is on screen, or when Today is: there
- * it simply moves to Recent.
- */
-/**
  * The work still running from a Stop hook's `background_tasks`: subagents apart from shell
  * commands and monitors. Null when nothing runs (also for a Claude Code that sends no such list).
  */
@@ -325,9 +321,13 @@ function backgroundWork(tasks: unknown): BackgroundWork | null {
     const what = t.description || t.agent_type || t.type || 'task';
     (t.type === 'subagent' ? agents : others).push(what);
   }
-  return agents.length || others.length ? { agents, tasks: others } : null;
+  return agents.length || others.length ? { agents, otherTasks: others } : null;
 }
 
+/**
+ * A finished turn needs no attention call when its session is on screen, or when Today is: there
+ * it simply moves to Recent.
+ */
 function seesFinish(id: string): boolean {
   return isLooking(id) || (!!win && win.isFocused() && currentView === 'today');
 }
@@ -398,8 +398,9 @@ function onHook(sessionId: string, event: HookEvent, body: string): void {
   }
 
   if (event === 'start') {
-    // A new or resumed conversation: whatever the last one left running is not this one's.
-    background.delete(sessionId);
+    // A new or resumed conversation: whatever the last one left running is not this one's. After
+    // /compact it is the same conversation, and its subagents still run.
+    if (data.source !== 'compact') background.delete(sessionId);
     change.claudeActive = true;
     if (data.source === 'resume') change.hasConversation = true;
     patchSession(sessionId, change);
@@ -1129,7 +1130,7 @@ ipcMain.handle('testNotification', () => {
   if (!HIDDEN && Notification.isSupported()) new Notification({ title: APP_NAME, body: 'This is how a finished session looks.', silent: store.get().settings.sound }).show();
 });
 ipcMain.handle('refreshWork', async () => {
-  await work.refresh(true);
+  await work.rereadTokensAndRefresh();
   await readTokens();
 });
 
@@ -1247,7 +1248,7 @@ function createWindow(): void {
   win.on('focus', () => {
     const selected = store.get().selectedSessionId;
     if (selected && currentView === 'session' && unseen.delete(selected)) pushState();
-    if (!process.env.RP_NO_WORK) work.refreshIfOlder(WORK_ON_FOCUS_MS);
+    if (!process.env.RP_NO_WORK) work.refreshIfStaleOrOffline(WORK_ON_FOCUS_MS);
   });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) void shell.openExternal(url);

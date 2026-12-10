@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import dns from 'node:dns/promises';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -415,6 +416,19 @@ async function main() {
     await page.locator('.session-row.on .session-sub .bg-work.agents', { hasText: /^2 agents$/ }).waitFor({ timeout: 5000 });
     await page.locator('.session-head .bg-work.agents', { hasText: '2 agents · 1 task' }).waitFor({ timeout: 5000 });
     await shot('10-agents');
+    // On the Dashboard it counts as working (Claude itself still waits); a click opens it again. The
+    // hidden window never has focus, so earlier turns left it "done": a click in the sidebar sees it,
+    // as the user would (a session that needs the user is listed under Needs you instead).
+    await page.locator('.session-row.on').click();
+    await waitFor('the done mark to go', async () => !(await page.locator('.session-row.on .session-sub', { hasText: /^done/ }).count()), 5000);
+    await page.locator('.toolbar').getByRole('button', { name: /Dashboard/ }).click();
+    const workingRow = page.locator('.card', { has: page.locator('h2', { hasText: 'Working' }) }).locator('.today-row', { has: page.locator('.bg-work.agents', { hasText: '2 agents · 1 task' }) });
+    await workingRow.waitFor({ timeout: 5000 });
+    if (!(await workingRow.locator('.today-when').innerText()).startsWith('ready')) throw new Error('a session waiting on its agents does not say "ready" in Working');
+    if (await page.locator('.card', { has: page.locator('h2', { hasText: 'Recent' }) }).locator('.bg-work').count()) throw new Error('a session with running agents is also under Recent');
+    await shot('11-agents-dashboard');
+    await workingRow.locator('.today-open').click();
+    await waitFor('the session to open again', () => selectedId() === id, 5000);
     // One agent reports back: Claude takes a turn (a prompt hook) and ends it with one left.
     await typeInTerminal(`curl -s -X POST --data-binary '{}' "$RP_HOOK_URL/prompt"; curl -s -X POST --data-binary '${JSON.stringify({ background_tasks: [tasks[1]] })}' "$RP_HOOK_URL/stop"`);
     await page.locator('.session-row.on .session-sub .bg-work.agents', { hasText: /^1 agent$/ }).waitFor({ timeout: 5000 });
@@ -651,6 +665,9 @@ async function main() {
     for (const t of ['Needs you', 'My tickets', 'My pull requests', 'To review', 'Working', 'Recent']) await page.locator('.card h2', { hasText: t }).waitFor();
     await page.locator('.card', { hasText: 'My tickets' }).locator('.work-row', { hasText: 'CORE-2' }).waitFor();
     await page.locator('.today-row .proj', { hasText: 'repo' }).first().waitFor({ timeout: 5000 });
+    // A ticket stands at the end of the title line, not among the state, time and project below it.
+    await page.locator('.today-row .today-head .ticket', { hasText: 'CORE-1' }).first().waitFor({ timeout: 5000 });
+    if (await page.locator('.today-row .today-sub .ticket').count()) throw new Error('a ticket is still on the line under the title');
     await page.locator('.strip-item', { hasText: 'E2E task' }).waitFor();
     const workingCard = page.locator('.card', { has: page.locator('h2', { hasText: 'Working' }) });
     const busy = state().sessions.some((s) => s.id && log.includes(`[hook] ${s.id} prompt`) && hooks(s.id, 'prompt') > hooks(s.id, 'stop'));
@@ -959,6 +976,51 @@ async function main() {
   });
 
   await app.close();
+
+  // Real connectors, not the fixture: a second app with its own data folder, a fake login shell
+  // that does not answer the first time it is asked, and a local stand-in for Bitbucket.
+  await check('connectors: a login shell that does not answer at first connects without a restart', async () => {
+    try {
+      execFileSync('/usr/bin/security', ['find-generic-password', '-a', 'wranglr', '-s', 'Wranglr bitbucket token'], { stdio: 'ignore' });
+      return 'SKIP: a Bitbucket token is in the keychain; it would connect at once (and go to the local stand-in)';
+    } catch {
+      // none stored: the token can only come from the shell
+    }
+    const ud = path.join(FIX, 'userdata-tokens');
+    fs.mkdirSync(ud, { recursive: true });
+    const once = path.join(FIX, 'shell-asked-once');
+    const shellBin = path.join(FIX, 'fake-shell.sh');
+    fs.writeFileSync(shellBin, `#!/bin/sh\necho asked >> '${once}.log'\nif [ ! -f '${once}' ]; then touch '${once}'; exit 1; fi\nprintf '__WRANGLR_TOKENS__%s\\0%s\\0%s' '' 'e2e-bitbucket-token' 'e2e@example.com'\n`, { mode: 0o755 });
+    const asked = [];
+    const server = http.createServer((req, res) => {
+      asked.push(req.headers.authorization ?? '');
+      res.writeHead(200, { 'content-type': 'application/json', 'x-ausername': 'e2e' });
+      res.end('{"values":[]}');
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const settings = { bitbucketUrl: `http://127.0.0.1:${server.address().port}`, jiraSite: '', github: false, vpnHost: '', notifications: false, notificationsAsked: true };
+    fs.writeFileSync(path.join(ud, 'state.json'), JSON.stringify({ projects: [], sessions: [], selectedSessionId: null, settings }));
+    const env = { ...process.env, RP_USER_DATA: ud, RP_HIDDEN: '1', RP_NO_RESUME: '1', RP_DEBUG: '1', RP_SHELL_BIN: shellBin };
+    for (const k of ['RP_WORK_FIXTURE', 'JIRA_API_TOKEN', 'ATLASSIAN_API_TOKEN', 'BITBUCKET_API_TOKEN']) delete env[k];
+    const started = Date.now();
+    const second = await _electron.launch({ executablePath: require('electron'), args: [ROOT], cwd: ROOT, env });
+    try {
+      const w = await second.firstWindow();
+      await w.locator('.rail').waitFor({ timeout: 15000 });
+      const bitbucket = w.locator('.statusbar .stat', { hasText: 'Bitbucket' });
+      // The first ask fails; a later one (the next reader, or the retry 30 s on) is not refused for
+      // good, so Bitbucket connects in the same process, without a restart and without Load again.
+      await bitbucket.waitFor({ timeout: 45000 });
+      if (!fs.existsSync(once)) throw new Error('the fake shell was never asked');
+      const asks = fs.readFileSync(`${once}.log`, 'utf8').trim().split('\n').length;
+      if (asks < 2) throw new Error('connected after a single ask that failed');
+      if (!asked.includes('Bearer e2e-bitbucket-token')) throw new Error(`Bitbucket was not asked with the shell's token (${asked.length} requests)`);
+      return `first ask failed, connected after ${Math.round((Date.now() - started) / 1000)} s and ${asks} asks, no restart`;
+    } finally {
+      await second.close();
+      server.close();
+    }
+  });
 }
 
 try {

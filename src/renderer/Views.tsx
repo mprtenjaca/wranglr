@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { NO_PROJECT, type AppState, type Project, type Routine, type SessionView, type Settings, type Skill, type Trigger, type WorkState, type WorkTicket } from '../shared/types';
 import { Branch, ClaudeIcon, Clock, Folder, Logo, Panel, Play, Plus, PrIcon, Restart, SplitIcon, StatusIcon, STATUS_COLOR, STATUS_LABEL, Trash } from './Icons';
-import { BackgroundTag, branchTicket, displayTicket, statusText } from './Rail';
+import { BackgroundSuffix, branchTicket, displayTicket, statusText } from './Rail';
 import { rp, shortPath, timeAgo } from './rp';
 import { prSide, PrsCard, PrState, statusClass, TicketsCard } from './Work';
 import { Modal } from './Dialogs';
@@ -91,7 +91,7 @@ export function SessionHeader({
       )}
       <span className="head-status" style={{ color: session.unseen ? 'var(--green)' : STATUS_COLOR[session.status] }}>
         {session.unseen ? 'done' : session.restored ? 'restored' : STATUS_LABEL[session.status]}
-        <BackgroundTag s={session} />
+        <BackgroundSuffix s={session} />
         {session.queued > 0 && ` · routine, ${session.queued} to go`}
       </span>
       {jira && (
@@ -176,16 +176,18 @@ function Row({ s, project, onOpen, action }: { s: SessionView; project: Project 
     <li className="today-row">
       <button className="today-open" onClick={onOpen}>
         <StatusIcon status={s.status} unseen={s.unseen} restored={s.restored} />
-        {/* Title on its own line, where it has the room; state, project and ticket below it. */}
+        {/* Title and its ticket on one line; state, background work, time and project below. */}
         <span className="today-text">
-          <span className="today-title">{s.displayTitle}</span>
+          <span className="today-head">
+            <span className="today-title">{s.displayTitle}</span>
+            {t && <span className="ticket">{t}</span>}
+          </span>
           <span className="today-sub">
             <span className="today-when">
               {statusText(s)}
-              <BackgroundTag s={s} /> · {timeAgo(s.lastUsedAt)}
+              <BackgroundSuffix s={s} /> · {timeAgo(s.lastUsedAt)}
             </span>
             {project && <ProjectTag project={project} />}
-            {t && <span className="ticket">{t}</span>}
           </span>
         </span>
         {action && <span className="row-action">{action}</span>}
@@ -216,7 +218,9 @@ export function TodayView({
   onSettings(): void;
 }) {
   const needs = state.sessions.filter((s) => s.status === 'blocked' || s.unseen);
-  const working = state.sessions.filter((s) => s.status === 'working');
+  // Work goes on while Claude works, or while subagents it started still run (Claude itself waits
+  // and shows so, "ready · 2 agents"); what needs the user is listed there instead.
+  const working = state.sessions.filter((s) => !needs.includes(s) && (s.status === 'working' || !!s.background?.agents.length));
   const resting = state.sessions
     .filter((s) => !needs.includes(s) && !working.includes(s))
     .sort((a, b) => b.lastUsedAt.localeCompare(a.lastUsedAt))

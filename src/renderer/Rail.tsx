@@ -49,14 +49,14 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export function backgroundText(s: SessionView, agentsOnly = false): string {
   const b = s.background;
   if (!b) return '';
-  return [b.agents.length ? plural(b.agents.length, 'agent') : '', b.tasks.length && !agentsOnly ? plural(b.tasks.length, 'task') : ''].filter(Boolean).join(' · ');
+  return [b.agents.length ? plural(b.agents.length, 'agent') : '', b.otherTasks.length && !agentsOnly ? plural(b.otherTasks.length, 'task') : ''].filter(Boolean).join(' · ');
 }
 
-/** The background work as a tag after the state: yellow while subagents run, dim for other tasks. */
-export function BackgroundTag({ s, agentsOnly = false }: { s: SessionView; agentsOnly?: boolean }) {
+/** " · 2 agents" after the state, separator included: yellow while subagents run, dim for other tasks; nothing when none. */
+export function BackgroundSuffix({ s, agentsOnly = false }: { s: SessionView; agentsOnly?: boolean }) {
   const text = backgroundText(s, agentsOnly);
   if (!text || !s.background) return null;
-  const lines = [...s.background.agents.map((a) => `agent: ${a}`), ...s.background.tasks.map((t) => `task: ${t}`)];
+  const lines = [...s.background.agents.map((a) => `agent: ${a}`), ...s.background.otherTasks.map((t) => `task: ${t}`)];
   return (
     <>
       {' · '}
@@ -74,7 +74,7 @@ function sub(s: SessionView) {
   return (
     <>
       {statusText(s)}
-      <BackgroundTag s={s} agentsOnly />
+      <BackgroundSuffix s={s} agentsOnly />
       {where && ` · ${where}`}
     </>
   );

@@ -75,8 +75,8 @@ export interface SessionView extends Session {
 export interface BackgroundWork {
   /** Subagents still running: their descriptions. */
   agents: string[];
-  /** Other background tasks still running (shell commands, monitors): their descriptions. */
-  tasks: string[];
+  /** Background tasks other than subagents still running (shell commands, monitors): their descriptions. */
+  otherTasks: string[];
 }
 
 /** A Jira work item assigned to the user. */

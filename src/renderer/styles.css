@@ -201,7 +201,9 @@ input::placeholder { color: var(--dim); }
 .today-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 9px; text-align: left; }
 .today-open:hover { background: var(--hover); }
 .today-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.today-title { font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.today-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.today-head .ticket { flex: none; }
+.today-title { font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .today-sub { font-size: 12px; color: var(--dim); display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-width: 0; }
 .today-when { white-space: nowrap; }
 .welcome { max-width: 520px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 14px; }
