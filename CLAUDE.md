@@ -22,7 +22,10 @@ end-to-end test. No Rust, no herdr, no Synapse at runtime.
 
 | Item | Status | Notes |
 |------|--------|-------|
-| Installed build in `~/Applications/Wranglr.app` | In Progress | Last install 2026-12-02 15:36, e2e 42/42 on exactly that code (the state pushed that day, with the new logo). The user restarts it from the status bar ("New version installed · Restart"). |
+| Installed build in `~/Applications/Wranglr.app` | In Progress | Last install 2026-12-10 10:11, e2e 41 passed and 1 skipped (the VPN check, no `E2E_VPN_HOST`) on exactly that code. The user restarts it from the status bar ("New version installed · Restart"). |
+| Background agents beside the state | Done | Record 006. Seen by the user with real test agents (2 → 1 → none). Open idea: put such a session in the Dashboard's Working card (✳, "ready · 2 agents"), offered, not decided. |
+| Connectors lost until a restart | In Progress | Record 006: the login shell is asked again, Load again re-reads missing tokens, offline loads retry on the VPN. Verified with scratch checks; the cause of the reported morning is not proven, and a connected-but-offline failure is not reproduced. |
+| Crash on quit | Open | 2026-12-08 10:43 SIGABRT in `pty.node` (a node-pty callback threw), report in `~/Library/Logs/DiagnosticReports`. Not looked into. |
 | Not yet seen in real use | Open | The stale-"working" rule (Record 004, rule 3); a timed task after runs by hand; "Describe it" in the pipeline editor; the GitHub connector against real GitHub (so far only the e2e's fake `gh`); the Review a PR and Investigate a failing build pipelines on real data; Post to Jira (needs a token that may write comments); PR notifications; the split; ⌘P search on the user's transcripts. |
 | One sound per notification | Open | Fixed (banner silent while the app's own sound is on); the user has not confirmed hearing one sound. |
 | Windows port | In Progress | Groundwork written on macOS, not run on Windows; the user continues on a Windows machine. What is done and open: `docs/windows.md`. |
@@ -52,6 +55,8 @@ end-to-end test. No Rust, no herdr, no Synapse at runtime.
 | 2026-12-01 | Every session belongs to a project (no "General"); only a scheduled task's run may have none. Scheduled tasks keep one run each. | User's model of the sidebar; daily tasks must not pile up. |
 | 2026-12-01 | Plans: pipelines are data (`settings.pipelines`, three built in), a run is one headless read-only Claude conversation (`claude -p`, `dontAsk`, an allow list, writing tools refused), the last step's answer is the overview in `docs/notes/`. | `docs/records/002-plans-pipelines.md`. |
 | 2026-12-01 | Jira and Bitbucket are read in the main process; tokens in the login keychain through `security`, not safeStorage; shell tokens from `zsh -ilc`; Jira auth checked on `/myself` first; PR notifications from diffing two loads. | `docs/records/003-jira-bitbucket-and-tokens.md`. |
+| 2026-12-10 | Background work comes from the Stop hook's `background_tasks` (not SubagentStart/Stop); the state stays, "2 agents" (yellow) or "1 task" (dim) stands beside it; "done" waits while subagents run; the sidebar shows agents only. The legend's icons stand still. | `docs/records/006-background-agents-and-shell-tokens.md`. |
+| 2026-12-10 | A login shell that did not hand over the tokens is asked again (30 s, up to 10 times, 20 s limit), its last good answer is kept; the keychain keeps only "no such item"; Load again re-reads missing tokens; offline on the VPN retries every scheduler tick. | `docs/records/006-background-agents-and-shell-tokens.md`. |
 | 2026-12-02 | An interrupted turn (no Stop hook) is ended by the terminal title, the transcript or a stale title; the worktree chip follows the last repository touch of a turn. | `docs/records/004-turn-state-and-worktree-following.md`. |
 | 2026-12-02 | Connectors are optional and hidden until set up; GitHub through the `gh` CLI; what differs per workplace (`planTools`, `menuSkills`) is a setting; nothing company-specific in the repository; commits with the user's personal address. | `docs/records/005-optional-connectors-and-a-neutral-repository.md`. |
 | 2026-12-02 | The session's ticket field shows the ticket as seen (also one read from the branch). Emptying it stores `ticketOff` (none shown, though the branch names one); typing the branch's key back follows the branch again; a newly entered worktree resets `ticketOff`. | Emptying the field fell back to the branch, so the user could not get rid of a ticket the branch named. |
@@ -103,6 +108,9 @@ npm run icon         # macOS: build/icon.png, build/icon.icns and src/renderer/l
   with playwright (`RP_USER_DATA`, `RP_WORK_FIXTURE`, a fake `RP_GH_BIN`). A local copy is kept in
   the gitignored `e2e/out/demo/shots.mjs`; never screenshot the user's real state for the README.
 - After `npm run install-app` the running app shows "New version installed · Restart" within 20 s.
+- Testing against a real Claude from a Claude session: a folder Claude does not trust stops at the
+  trust prompt (use one it trusts, such as `~/Development`); a standalone `sleep` over 10 s is
+  blocked in this environment, so test agents should do short real work instead.
 - Traps met: a Claude started from inside another Claude session inherits `CLAUDE_CODE_CHILD_SESSION`
   and does not save its transcript: `childEnv()` strips those markers. node-pty callbacks that throw
   abort the app (`Napi::Error`, SIGABRT). An unsigned arm64 bundle must be ad-hoc signed, which
@@ -131,7 +139,8 @@ npm run icon         # macOS: build/icon.png, build/icon.icns and src/renderer/l
 - `e2e/run.mjs`, `e2e/fake-claude.mjs`; `build/` (`make-icon.cjs`, `source/icon-1254.png`, the
   rendered `icon.png` and `icon.icns`).
 - `docs/records/` (001 architecture, 002 Plans, 003 Jira/Bitbucket and tokens, 004 turn state and
-  worktree following, 005 optional connectors and a neutral repository), `docs/windows.md` (the
+  worktree following, 005 optional connectors and a neutral repository, 006 background agents and
+  shell tokens), `docs/windows.md` (the
   Windows port: done and open), `docs/images/` (README icon and screenshot).
 - State: `state.json` in the app's data folder (`~/Library/Application Support/Wranglr` on macOS);
   tokens in the login keychain.

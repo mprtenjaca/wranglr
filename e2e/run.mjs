@@ -398,6 +398,30 @@ async function main() {
     if (log.includes(`[hook] ${id} idle from a waiting title`)) throw new Error('stale too early');
     await waitFor('a stale "working" to end', () => log.includes(`[hook] ${id} idle from a waiting title`), 8000);
     await page.waitForTimeout(3000);
+    // Subagents still running when a turn ends (the Stop hook's background_tasks): the state stays
+    // "ready", "2 agents · 1 task" stands beside it, and it goes once the list comes back empty.
+    const tasks = [
+      { id: 'a1', type: 'subagent', status: 'running', description: 'review bugs', agent_type: 'general-purpose' },
+      { id: 'a2', type: 'subagent', status: 'running', description: 'review perf', agent_type: 'general-purpose' },
+      { id: 'a3', type: 'subagent', status: 'completed', description: 'already back' },
+      { id: 'b1', type: 'shell', status: 'running', description: 'npm test', command: 'npm test' },
+    ];
+    // The hidden window never has focus, so every finished turn would say "Done": none may while agents run.
+    const dones = () => (log.match(/\[notify\] Done: /g) || []).length;
+    const donesBefore = dones();
+    await typeInTerminal(`curl -s -X POST --data-binary '{}' "$RP_HOOK_URL/prompt"; curl -s -X POST --data-binary '${JSON.stringify({ background_tasks: tasks })}' "$RP_HOOK_URL/stop"`);
+    // Only running work counts: the completed agent is left out. The tag lives in the window, not in state.json.
+    // The sidebar's narrow line names the agents only; the header has the tasks as well.
+    await page.locator('.session-row.on .session-sub .bg-work.agents', { hasText: /^2 agents$/ }).waitFor({ timeout: 5000 });
+    await page.locator('.session-head .bg-work.agents', { hasText: '2 agents · 1 task' }).waitFor({ timeout: 5000 });
+    await shot('10-agents');
+    // One agent reports back: Claude takes a turn (a prompt hook) and ends it with one left.
+    await typeInTerminal(`curl -s -X POST --data-binary '{}' "$RP_HOOK_URL/prompt"; curl -s -X POST --data-binary '${JSON.stringify({ background_tasks: [tasks[1]] })}' "$RP_HOOK_URL/stop"`);
+    await page.locator('.session-row.on .session-sub .bg-work.agents', { hasText: /^1 agent$/ }).waitFor({ timeout: 5000 });
+    if (dones() !== donesBefore) throw new Error('"Done" was announced while subagents still ran');
+    await typeInTerminal(`curl -s -X POST --data-binary '{}' "$RP_HOOK_URL/prompt"; curl -s -X POST --data-binary '{"background_tasks":[]}' "$RP_HOOK_URL/stop"`);
+    await waitFor('the background tag to go', async () => (await page.locator('.session-row.on .bg-work').count()) === 0, 5000);
+    await waitFor('"Done" once nothing runs any more', () => dones() === donesBefore + 1, 5000);
     // The fake tool hooks made the app think Claude runs in this terminal; tell it Claude left.
     await typeInTerminal(`curl -s -X POST --data-binary '{}' "$RP_HOOK_URL/end"`);
     await waitFor('Claude to count as gone', () => !state().sessions.find((x) => x.id === id).claudeActive, 8000);

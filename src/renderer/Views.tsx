@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { NO_PROJECT, type AppState, type Project, type Routine, type SessionView, type Settings, type Skill, type Trigger, type WorkState, type WorkTicket } from '../shared/types';
 import { Branch, ClaudeIcon, Clock, Folder, Logo, Panel, Play, Plus, PrIcon, Restart, SplitIcon, StatusIcon, STATUS_COLOR, STATUS_LABEL, Trash } from './Icons';
-import { branchTicket, displayTicket, statusText } from './Rail';
+import { BackgroundTag, branchTicket, displayTicket, statusText } from './Rail';
 import { rp, shortPath, timeAgo } from './rp';
 import { prSide, PrsCard, PrState, statusClass, TicketsCard } from './Work';
 import { Modal } from './Dialogs';
@@ -91,6 +91,7 @@ export function SessionHeader({
       )}
       <span className="head-status" style={{ color: session.unseen ? 'var(--green)' : STATUS_COLOR[session.status] }}>
         {session.unseen ? 'done' : session.restored ? 'restored' : STATUS_LABEL[session.status]}
+        <BackgroundTag s={session} />
         {session.queued > 0 && ` · routine, ${session.queued} to go`}
       </span>
       {jira && (
@@ -180,7 +181,8 @@ function Row({ s, project, onOpen, action }: { s: SessionView; project: Project 
           <span className="today-title">{s.displayTitle}</span>
           <span className="today-sub">
             <span className="today-when">
-              {statusText(s)} · {timeAgo(s.lastUsedAt)}
+              {statusText(s)}
+              <BackgroundTag s={s} /> · {timeAgo(s.lastUsedAt)}
             </span>
             {project && <ProjectTag project={project} />}
             {t && <span className="ticket">{t}</span>}

@@ -40,13 +40,44 @@ export function statusText(s: SessionView): string {
   return STATUS_LABEL[s.status];
 }
 
-/** The line under a session's title: what happens in it, then the branch it is on. */
-function sub(s: SessionView): string {
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/**
+ * What Claude left running in the background, in words ("2 agents", "1 agent · 1 task"); empty
+ * when nothing. `agentsOnly` leaves the other tasks out, for the sidebar's narrow line.
+ */
+export function backgroundText(s: SessionView, agentsOnly = false): string {
+  const b = s.background;
+  if (!b) return '';
+  return [b.agents.length ? plural(b.agents.length, 'agent') : '', b.tasks.length && !agentsOnly ? plural(b.tasks.length, 'task') : ''].filter(Boolean).join(' · ');
+}
+
+/** The background work as a tag after the state: yellow while subagents run, dim for other tasks. */
+export function BackgroundTag({ s, agentsOnly = false }: { s: SessionView; agentsOnly?: boolean }) {
+  const text = backgroundText(s, agentsOnly);
+  if (!text || !s.background) return null;
+  const lines = [...s.background.agents.map((a) => `agent: ${a}`), ...s.background.tasks.map((t) => `task: ${t}`)];
+  return (
+    <>
+      {' · '}
+      <span className={`bg-work${s.background.agents.length ? ' agents' : ''}`} title={`Still running in the background\n${lines.join('\n')}`}>
+        {text}
+      </span>
+    </>
+  );
+}
+
+/** The line under a session's title: what happens in it, what runs in the background, then the branch it is on. */
+function sub(s: SessionView) {
   if (s.queued) return `routine · ${s.queued} to go`;
-  const state = statusText(s);
-  if (s.workPath) return `${state} · wt ${s.workBranch || s.workPath.split('/').pop()}`;
-  if (!s.gitBranch) return state;
-  return `${state} · ${s.gitWorktree ? 'wt ' : ''}${s.gitBranch}`;
+  const where = s.workPath ? `wt ${s.workBranch || s.workPath.split('/').pop()}` : s.gitBranch ? `${s.gitWorktree ? 'wt ' : ''}${s.gitBranch}` : '';
+  return (
+    <>
+      {statusText(s)}
+      <BackgroundTag s={s} agentsOnly />
+      {where && ` · ${where}`}
+    </>
+  );
 }
 
 function ProjectGroup({ project, sessions, props }: { project: Project; sessions: SessionView[]; props: Props }) {

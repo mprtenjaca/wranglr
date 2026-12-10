@@ -39,17 +39,27 @@ function emptyState(): WorkState {
 }
 
 /** Runs a short command and answers its output, or '' when it fails. */
-function run(cmd: string, args: string[]): Promise<string> {
+function run(cmd: string, args: string[], timeout = 8000): Promise<string> {
   return new Promise((resolve) => {
-    execFile(cmd, args, { env: childEnv(), timeout: 8000 }, (err, stdout) => resolve(err ? '' : stdout));
+    execFile(cmd, args, { env: childEnv(), timeout }, (err, stdout) => resolve(err ? '' : stdout));
   });
 }
 
+/** How long the login shell may take to hand over the tokens: right after a boot it can be slow. */
+const SHELL_TIMEOUT_MS = 20_000;
+/** When to ask a login shell again that did not answer, and how often in a row (then every regular round). */
+const SHELL_RETRY_MS = 30_000;
+const SHELL_RETRIES = 10;
+
 /**
  * Tokens the user keeps in their shell setup (`~/.zshenv` and the like). An app opened from the
- * Finder does not inherit that environment, so a login shell is asked once.
+ * Finder does not inherit that environment, so a login shell is asked, once it has answered. A
+ * shell that did not answer (too slow right after a boot, broken) is asked again on the next load:
+ * remembering its silence would leave Jira and Bitbucket "not connected" until a restart.
  */
 let shellTokens: Promise<{ jira: string; bitbucket: string; email: string }> | null = null;
+/** What the shell handed over the last time it answered: kept when a later ask fails. */
+let lastShellTokens: { jira: string; bitbucket: string; email: string } | null = null;
 function readShellTokens(): Promise<{ jira: string; bitbucket: string; email: string }> {
   shellTokens ??= (async () => {
     // Windows: an app inherits the user's environment variables, so no shell needs asking.
@@ -61,10 +71,17 @@ function readShellTokens(): Promise<{ jira: string; bitbucket: string; email: st
     // alone does not read. What the startup files print (themes, version managers) comes before
     // the marker and is dropped.
     const marker = '__WRANGLR_TOKENS__';
-    const out = await run('/bin/zsh', ['-ilc', `printf "${marker}%s\\0%s\\0%s" "\${JIRA_API_TOKEN:-$ATLASSIAN_API_TOKEN}" "$BITBUCKET_API_TOKEN" "$(git config --global user.email)"`]);
+    const out = await run('/bin/zsh', ['-ilc', `printf "${marker}%s\\0%s\\0%s" "\${JIRA_API_TOKEN:-$ATLASSIAN_API_TOKEN}" "$BITBUCKET_API_TOKEN" "$(git config --global user.email)"`], SHELL_TIMEOUT_MS);
     const at = out.lastIndexOf(marker);
-    const [jira = '', bitbucket = '', email = ''] = at < 0 ? [] : out.slice(at + marker.length).split('\0');
-    return { jira: jira.trim(), bitbucket: bitbucket.trim(), email: email.trim() };
+    if (at < 0) {
+      if (process.env.RP_DEBUG) console.log('[work] the login shell did not hand over the tokens; asking again on the next load');
+      shellTokens = null;
+      // A shell that answered before keeps its tokens: one slow ask must not disconnect anything.
+      return lastShellTokens ?? { jira: '', bitbucket: '', email: '' };
+    }
+    const [jira = '', bitbucket = '', email = ''] = out.slice(at + marker.length).split('\0');
+    lastShellTokens = { jira: jira.trim(), bitbucket: bitbucket.trim(), email: email.trim() };
+    return lastShellTokens;
   })();
   return shellTokens;
 }
@@ -75,6 +92,8 @@ interface SecretStore {
   get(name: string): string;
   has(name: string): boolean;
   set(name: string, value: string | null): void;
+  /** Reads a missing token again on its next use. */
+  forgetMissing(): void;
 }
 
 /**
@@ -106,6 +125,10 @@ class SafeStorageSecrets implements SecretStore {
 
   has(name: string): boolean {
     return !!this.get(name);
+  }
+
+  forgetMissing(): void {
+    // read from the file on every use: nothing kept
   }
 
   set(name: string, value: string | null): void {
@@ -145,12 +168,18 @@ class KeychainSecrets implements SecretStore {
       let value = '';
       try {
         value = execFileSync('/usr/bin/security', ['find-generic-password', '-a', 'wranglr', '-s', this.service(name), '-w'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).trim();
-      } catch {
-        value = ''; // no such item
+      } catch (e) {
+        // 44: no such item, a fact worth keeping. Anything else (a locked keychain, a timeout) is
+        // asked again next time instead of passing for "no token" until a restart.
+        if ((e as { status?: number }).status !== 44) return '';
       }
       this.cache.set(name, value);
     }
     return this.cache.get(name)!;
+  }
+
+  forgetMissing(): void {
+    for (const [name, value] of this.cache) if (!value) this.cache.delete(name);
   }
 
   has(name: string): boolean {
@@ -311,6 +340,10 @@ export class Work {
   private state: WorkState = emptyState();
   private secrets!: SecretStore;
   private timer: NodeJS.Timeout | null = null;
+  /** A load again soon after the login shell did not hand over the tokens. */
+  private shellRetry: NodeJS.Timeout | null = null;
+  /** Such loads in a row; after SHELL_RETRIES the regular round takes over. */
+  private shellRetries = 0;
   private running: Promise<void> | null = null;
   private fixture: string | undefined = process.env.RP_WORK_FIXTURE;
 
@@ -359,12 +392,25 @@ export class Work {
     this.timer = setInterval(() => void this.refresh(), everyMs);
   }
 
-  /** Refreshes unless the last refresh is younger than `minAgeMs`. */
+  /** Refreshes unless the last refresh is younger than `minAgeMs`; always while a server did not answer. */
   refreshIfOlder(minAgeMs: number): void {
-    if (!this.state.updatedAt || Date.now() - new Date(this.state.updatedAt).getTime() > minAgeMs) void this.refresh();
+    if (this.offline() || !this.state.updatedAt || Date.now() - new Date(this.state.updatedAt).getTime() > minAgeMs) void this.refresh();
   }
 
-  refresh(): Promise<void> {
+  /** A connector that is set up could not reach its server on the last load. */
+  offline(): boolean {
+    return [this.state.jira, this.state.bitbucket, this.state.github].some((c) => c.configured && c.error.startsWith(OFFLINE));
+  }
+
+  /**
+   * Loads again. `fresh` (the user's "Load again") also asks the login shell and the keychain once
+   * more, for a token that was missing; what the shell handed over before stays if it fails.
+   */
+  refresh(fresh = false): Promise<void> {
+    if (fresh && !this.fixture) {
+      shellTokens = null;
+      this.secrets.forgetMissing();
+    }
     this.running ??= this.load().finally(() => {
       this.running = null;
     });
@@ -407,6 +453,16 @@ export class Work {
     this.set({ loading: true });
     const settings = this.settings();
     const shell = await readShellTokens();
+    // The shell did not answer: its tokens may be all that connects Jira or Bitbucket, and the
+    // menus (with Load again) stay hidden until they are connected. Try again in half a minute.
+    if (shellTokens) this.shellRetries = 0;
+    else if (!this.shellRetry && this.shellRetries < SHELL_RETRIES) {
+      this.shellRetries++;
+      this.shellRetry = setTimeout(() => {
+        this.shellRetry = null;
+        void this.refresh();
+      }, SHELL_RETRY_MS);
+    }
     const jiraToken = this.secrets.get('jira') || shell.jira;
     const email = settings.jiraEmail.trim() || shell.email;
     const bbToken = this.secrets.get('bitbucket') || shell.bitbucket;

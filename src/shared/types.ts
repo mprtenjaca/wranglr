@@ -67,6 +67,16 @@ export interface SessionView extends Session {
   gitWorktree: boolean;
   /** The branch of `workPath`; empty without one. */
   workBranch: string;
+  /** What Claude left running in the background when its last turn ended; null when nothing. */
+  background: BackgroundWork | null;
+}
+
+/** Background work of one Claude, as its last Stop hook listed it (`background_tasks`). */
+export interface BackgroundWork {
+  /** Subagents still running: their descriptions. */
+  agents: string[];
+  /** Other background tasks still running (shell commands, monitors): their descriptions. */
+  tasks: string[];
 }
 
 /** A Jira work item assigned to the user. */
