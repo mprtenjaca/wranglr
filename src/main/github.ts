@@ -15,7 +15,7 @@ const LIMIT = 25;
 function gh(args: string[]): Promise<string> {
   const bin = process.env.RP_GH_BIN || 'gh';
   return new Promise((resolve, reject) => {
-    execFile(bin, args, { env: childEnv(), timeout: 20_000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile(bin, args, { windowsHide: true, env: childEnv(), timeout: 20_000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) {
         const code = (err as NodeJS.ErrnoException).code;
         if (code === 'ENOENT') reject(new Error('the GitHub CLI (gh) is not installed; get it from cli.github.com'));

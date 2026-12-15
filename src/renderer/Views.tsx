@@ -1,3 +1,4 @@
+import { FILE_MANAGER, isWindows, kbd } from './platform';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { NO_PROJECT, type AppState, type Project, type Routine, type SessionView, type Settings, type Skill, type Trigger, type WorkState, type WorkTicket } from '../shared/types';
 import { Branch, ClaudeIcon, Clock, Folder, Logo, Panel, Play, Plus, PrIcon, Restart, SplitIcon, StatusIcon, STATUS_COLOR, STATUS_LABEL, Trash } from './Icons';
@@ -99,7 +100,7 @@ export function SessionHeader({
         </button>
       )}
       {session.workPath && (
-        <button className="chip branch wt" title={`Claude works in the worktree ${session.workPath}, on ${session.workBranch} · show in Finder`} onClick={() => void rp.openPath(session.workPath)}>
+        <button className="chip branch wt" title={`Claude works in the worktree ${session.workPath}, on ${session.workBranch} · show in ${FILE_MANAGER}`} onClick={() => void rp.openPath(session.workPath)}>
           <Branch size={13} />
           <span className="wt-tag">{session.workPath.split('/').pop()}</span>
           <span className="branch-name">{session.workBranch}</span>
@@ -130,7 +131,7 @@ export function SessionHeader({
           <Restart size={14} /> Reopen
         </button>
       )}
-      <button className="chip folder" onClick={() => void rp.openPath(session.cwd)} title={`${session.cwd} · show in Finder`}>
+      <button className="chip folder" onClick={() => void rp.openPath(session.cwd)} title={`${session.cwd} · show in ${FILE_MANAGER}`}>
         <Folder size={14} /> <span className="chip-text">{shortPath(session.cwd).split('/').slice(-2).join('/')}</span>
       </button>
       <button
@@ -144,7 +145,7 @@ export function SessionHeader({
       >
         <SplitIcon />
       </button>
-      <button className={`icon-btn${gitOpen ? ' active' : ''}`} aria-label="Git panel" aria-pressed={gitOpen} title="Git panel (⌘B)" onClick={onToggleGit}>
+      <button className={`icon-btn${gitOpen ? ' active' : ''}`} aria-label="Git panel" aria-pressed={gitOpen} title={`Git panel (${kbd('B')})`} onClick={onToggleGit}>
         <Panel />
       </button>
     </div>
@@ -363,7 +364,7 @@ function ConnectStrip({ work, onSettings }: { work: AppState['work']; onSettings
 // ---- Scheduled tasks --------------------------------------------------------------------------
 
 const TRIGGERS: { id: Trigger; title: string; text: string }[] = [
-  { id: 'time', title: 'At a set time', text: 'If the app was closed or the Mac asleep then, it starts as soon as it is back.' },
+  { id: 'time', title: 'At a set time', text: `If the app was closed or the ${isWindows ? "PC" : "Mac"} asleep then, it starts as soon as it is back.` },
   { id: 'vpn', title: 'First VPN connection of the day', text: 'From the set time on: starts as soon as you connect.' },
   { id: 'manual', title: 'By hand only', text: 'Starts only with Run now.' },
 ];
@@ -598,7 +599,7 @@ export function RoutinesView({
               )}
               {routine.trigger === 'vpn' && (
                 <p className="muted small-text">
-                  {state.settings.vpnHost ? `VPN now: ${state.vpn === null ? 'checking…' : state.vpn ? 'connected' : 'not connected'}` : 'Set a VPN host in Settings (⌘,) for this trigger to work.'}
+                  {state.settings.vpnHost ? `VPN now: ${state.vpn === null ? 'checking…' : state.vpn ? 'connected' : 'not connected'}` : `Set a VPN host in Settings (${kbd(',')}) for this trigger to work.`}
                 </p>
               )}
               {routine.trigger !== 'manual' && !routine.enabled && <p className="muted small-text">This task is off, so it will not start on its own.</p>}

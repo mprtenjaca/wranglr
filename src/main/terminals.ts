@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -101,6 +102,59 @@ fi
 `,
 };
 
+/**
+ * The PowerShell counterpart of the zsh files, run with `-NoExit -EncodedCommand` after the user's
+ * own profile: wraps `claude`, so a Claude typed by hand reports to the app like one the app
+ * started, and runs the command the app asked for (WRANGLR_AUTORUN) before the first prompt. An
+ * encoded command is not a script file, so the execution policy does not block it.
+ */
+const POWERSHELL_INTEGRATION = `
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
+if ($env:RP_HOOK_URL -and $env:RP_HOOK_SETTINGS -and (Test-Path -LiteralPath $env:RP_HOOK_SETTINGS)) {
+  function global:claude {
+    $wranglrClaude = Get-Command claude -CommandType Application,ExternalScript -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $wranglrClaude) { Write-Error 'claude is not on the PATH.'; return }
+    & $wranglrClaude.Source --settings $env:RP_HOOK_SETTINGS @args
+  }
+}
+if ($env:WRANGLR_AUTORUN) {
+  $wranglrAutorun = $env:WRANGLR_AUTORUN
+  Remove-Item Env:WRANGLR_AUTORUN
+  Invoke-Expression $wranglrAutorun
+  Remove-Variable wranglrAutorun
+}
+`;
+
+/** PowerShell 7 when it is installed, else the Windows PowerShell every Windows has. */
+let windowsShell: string | null = null;
+export function powerShell(): string {
+  if (windowsShell) return windowsShell;
+  try {
+    const out = execFileSync('where', ['pwsh.exe'], { encoding: 'utf8', timeout: 5000, windowsHide: true });
+    windowsShell = out.split(/\r?\n/)[0].trim() || 'powershell.exe';
+  } catch {
+    windowsShell = 'powershell.exe';
+  }
+  return windowsShell;
+}
+
+/**
+ * One argument of a PowerShell command line, single-quoted. Windows PowerShell 5.1 hands
+ * arguments to programs without escaping their double quotes (a prompt `say "hi"` would reach
+ * Claude as `say hi`), so for it they are escaped the way Windows programs read them back.
+ * PowerShell 7.3 and later pass arguments correctly by themselves.
+ */
+export function psQuote(s: string): string {
+  let value = s;
+  if (!/pwsh(\.exe)?$/i.test(powerShell())) {
+    value = value.replace(/(\\*)"/g, (_m, slashes: string) => `${slashes}${slashes}\\"`);
+    // An argument with a space gets wrapped in quotes; backslashes before that closing quote double.
+    if (/\s/.test(value)) value = value.replace(/(\\+)$/, '$1$1');
+  }
+  // PowerShell reads the typographic single quotes (U+2018 to U+201B) as quotes too: all are doubled.
+  return `'${value.replace(/['\u2018-\u201b]/g, '$&$&')}'`;
+}
+
 export function writeShellIntegration(dir: string): void {
   fs.mkdirSync(dir, { recursive: true });
   for (const [name, text] of Object.entries(ZSH_FILES)) fs.writeFileSync(path.join(dir, name), text);
@@ -141,11 +195,14 @@ export class Terminals {
   start(id: string, cwd: string, autorun: string, cols: number, rows: number, extraEnv: Record<string, string> = {}): void {
     this.kill(id);
     const windows = process.platform === 'win32';
-    // Windows: PowerShell, without integration yet (no autorun hook, no folder tracking): the
-    // command runs first and the shell stays open after it. See docs/windows.md.
-    const shell = windows ? 'powershell.exe' : process.env.SHELL || '/bin/zsh';
+    // Windows: PowerShell with the user's profile, then the integration (claude wrapper, autorun);
+    // the shell stays open after the command. See docs/windows.md.
+    const shell = windows ? powerShell() : process.env.SHELL || '/bin/zsh';
     const env = { ...childEnv(), ...extraEnv } as Record<string, string>;
-    let args = windows ? ['-NoLogo', ...(autorun ? ['-NoExit', '-Command', autorun] : [])] : ['-l', '-i'];
+    let args = windows
+      ? ['-NoLogo', '-NoExit', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(POWERSHELL_INTEGRATION, 'utf16le').toString('base64')]
+      : ['-l', '-i'];
+    if (windows && autorun) env.WRANGLR_AUTORUN = autorun;
     if (!windows && path.basename(shell) === 'zsh' && this.zshDir) {
       env.WRANGLR_USER_ZDOTDIR = process.env.ZDOTDIR || os.homedir();
       env.ZDOTDIR = this.zshDir;

@@ -41,7 +41,7 @@ function emptyState(): WorkState {
 /** Runs a short command and answers its output, or '' when it fails. */
 function run(cmd: string, args: string[]): Promise<string> {
   return new Promise((resolve) => {
-    execFile(cmd, args, { env: childEnv(), timeout: 8000 }, (err, stdout) => resolve(err ? '' : stdout));
+    execFile(cmd, args, { windowsHide: true, env: childEnv(), timeout: 8000 }, (err, stdout) => resolve(err ? '' : stdout));
   });
 }
 

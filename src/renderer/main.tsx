@@ -7,5 +7,9 @@ import '@fontsource/jetbrains-mono/500.css';
 import '@xterm/xterm/css/xterm.css';
 import './styles.css';
 import { App } from './App';
+import { rp } from './rp';
+
+// Platform-specific layout (Windows: the title bar buttons sit over the toolbar's right end).
+document.documentElement.dataset.platform = rp.platform;
 
 createRoot(document.getElementById('root')!).render(<App />);

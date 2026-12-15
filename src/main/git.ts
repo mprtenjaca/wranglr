@@ -16,7 +16,7 @@ const RECORD = '\x1e';
  */
 function git(cwd: string, args: string[], timeout = 15000, okCodes: number[] = [0]): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile('git', ['-C', cwd, ...args], { env: { ...childEnv(), GIT_OPTIONAL_LOCKS: '0' }, timeout, maxBuffer: 32 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile('git', ['-C', cwd, ...args], { windowsHide: true, env: { ...childEnv(), GIT_OPTIONAL_LOCKS: '0' }, timeout, maxBuffer: 32 * 1024 * 1024 }, (err, stdout, stderr) => {
       const code = err ? (typeof (err as NodeJS.ErrnoException).code === 'number' ? ((err as unknown as { code: number }).code) : 1) : 0;
       if (err && !okCodes.includes(code)) reject(new Error((stderr || err.message).trim()));
       else resolve(stdout);

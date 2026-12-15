@@ -1,3 +1,4 @@
+import { kbd, THIS_COMPUTER } from './platform';
 import { useEffect, useMemo, useState } from 'react';
 import type { AppState, ClaudeConversation, ConversationHit } from '../shared/types';
 
@@ -91,7 +92,7 @@ export function ConversationsView({
           <div>
             <h1>Claude sessions</h1>
             <p className="muted">
-              {folder ? `Held in ${shortPath(folder)}.` : 'Every conversation on this Mac, from any terminal.'} Resume opens it here; close it where it runs first.
+              {folder ? `Held in ${shortPath(folder)}.` : `Every conversation on ${THIS_COMPUTER}, from any terminal.`} Resume opens it here; close it where it runs first.
             </p>
           </div>
           {folder && (
@@ -109,7 +110,7 @@ export function ConversationsView({
             <button type="button" className={!fullText ? 'on' : ''} aria-pressed={!fullText} onClick={() => setFullText(false)}>
               Titles
             </button>
-            <button type="button" className={fullText ? 'on' : ''} aria-pressed={fullText} onClick={() => setFullText(true)} title="Search through everything said in every conversation (⌘P)">
+            <button type="button" className={fullText ? 'on' : ''} aria-pressed={fullText} onClick={() => setFullText(true)} title={`Search through everything said in every conversation (${kbd('P')})`}>
               Everything said
             </button>
           </div>
@@ -123,8 +124,8 @@ export function ConversationsView({
         </div>
 
         {!fullText && !list && <p className="muted">Reading the conversations…</p>}
-        {!fullText && list && shown.length === 0 && <p className="muted">{list.length ? 'Nothing matches.' : 'No Claude conversations found on this Mac.'}</p>}
-        {fullText && q.trim().length < 2 && <p className="muted">Type at least two characters; it searches what you and Claude said, the commands and their output, in every conversation on this Mac.</p>}
+        {!fullText && list && shown.length === 0 && <p className="muted">{list.length ? 'Nothing matches.' : `No Claude conversations found on ${THIS_COMPUTER}.`}</p>}
+        {fullText && q.trim().length < 2 && <p className="muted">Type at least two characters; it searches what you and Claude said, the commands and their output, in every conversation on {THIS_COMPUTER}.</p>}
         {fullText && q.trim().length >= 2 && searching && <p className="muted">Searching…</p>}
         {fullText && hits && !searching && hits.length === 0 && <p className="muted">No conversation mentions “{q.trim()}”.</p>}
         <ul className="convs">

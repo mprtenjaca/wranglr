@@ -1,3 +1,4 @@
+import { SUBMIT_KEYS } from './platform';
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -500,7 +501,7 @@ function PipelineEditor({ pipeline, settings, onSave, onDone, onError }: { pipel
         }}
       />
       <div className="describe-row">
-        <span className="muted small-text">{drafting ? 'Claude is writing the steps… (up to a minute)' : 'Claude works out what the run is given and the steps; you can change all of it afterwards. ⌘↩ generates too.'}</span>
+        <span className="muted small-text">{drafting ? 'Claude is writing the steps… (up to a minute)' : `Claude works out what the run is given and the steps; you can change all of it afterwards. ${SUBMIT_KEYS} generates too.`}</span>
         <button className={`btn${empty ? ' primary' : ' small'}`} disabled={!wish.trim() || drafting} onClick={write}>
           {drafting ? 'Generating…' : 'Generate'}
         </button>

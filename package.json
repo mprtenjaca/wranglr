@@ -15,7 +15,9 @@
     "dist": "npm run build && electron-builder --mac dir --arm64",
     "dist:win": "npm run build && electron-builder --win dir --x64",
     "install-app": "npm run dist && codesign --force --deep -s - \"release/mac-arm64/Wranglr.app\" && rm -rf \"$HOME/Applications/Wranglr.app\" && mkdir -p \"$HOME/Applications\" && cp -R \"release/mac-arm64/Wranglr.app\" \"$HOME/Applications/\"",
-    "e2e": "npm run build && node e2e/run.mjs"
+    "install-app:win": "npm run dist:win && node build/install-win.cjs",
+    "e2e": "npm run build && node e2e/run.mjs",
+    "e2e:win": "npm run build && node e2e/win-smoke.mjs"
   },
   "build": {
     "appId": "dev.local.wranglr",

@@ -3,6 +3,7 @@ import { Terminal, type ITheme } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { WebglAddon } from '@xterm/addon-webgl';
+import { isWindows, shortcutKey } from './platform';
 import { rp } from './rp';
 
 export type ThemeName = 'dark' | 'light';
@@ -83,9 +84,28 @@ export function setTerminalTheme(name: ThemeName): void {
 
 /** Keys the app handles itself instead of sending them to the terminal. */
 export function isAppShortcut(e: KeyboardEvent): boolean {
-  if (!e.metaKey) return false;
-  const k = e.key.toLowerCase();
+  const k = shortcutKey(e);
   return k === 'k' || k === 'n' || k === 't' || k === 'b' || k === 'j' || k === 'p' || k === ',' || /^[1-9]$/.test(k);
+}
+
+/**
+ * Windows has no Edit menu doing copy and paste for the terminal, so the terminal does it, as
+ * Windows Terminal does: Ctrl+C copies when text is selected (else it interrupts, as always),
+ * Ctrl+Shift+C copies, Ctrl+V and Ctrl+Shift+V paste. Returns true when the key was used here.
+ */
+function windowsClipboardKey(term: Terminal, e: KeyboardEvent): boolean {
+  if (!isWindows || e.type !== 'keydown' || !e.ctrlKey || e.altKey || e.metaKey) return false;
+  if (e.code === 'KeyC' && (e.shiftKey || term.hasSelection())) {
+    const text = term.getSelection();
+    if (text) rp.writeClipboard(text);
+    term.clearSelection();
+    return true;
+  }
+  if (e.code === 'KeyV') {
+    void rp.readClipboard().then((text) => text && term.paste(text));
+    return true;
+  }
+  return false;
 }
 
 export function focusTerminal(id: string): void {
@@ -105,7 +125,7 @@ export function TerminalView({ sessionId, visible }: { sessionId: string; visibl
   useEffect(() => {
     listen();
     const term = new Terminal({
-      fontFamily: '"JetBrains Mono", Menlo, monospace',
+      fontFamily: '"JetBrains Mono", Menlo, Consolas, monospace',
       fontSize: 13,
       lineHeight: 1.25,
       letterSpacing: 0,
@@ -120,7 +140,13 @@ export function TerminalView({ sessionId, visible }: { sessionId: string; visibl
     fit.current = fitAddon;
     term.loadAddon(fitAddon);
     term.loadAddon(new WebLinksAddon((_e, url) => window.open(url)));
-    term.attachCustomKeyEventHandler((e) => !isAppShortcut(e));
+    term.attachCustomKeyEventHandler((e) => {
+      if (windowsClipboardKey(term, e)) {
+        e.preventDefault();
+        return false;
+      }
+      return !isAppShortcut(e);
+    });
     term.open(host.current!);
     // GPU rendering keeps long Claude output smooth; on a lost GPU context xterm falls back to the DOM renderer.
     try {

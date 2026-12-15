@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import readline from 'node:readline';
 import type { ClaudeConversation, ConversationHit } from '../shared/types';
 
 /** Read from the end of a transcript first: its title is rewritten as the conversation goes on. */
@@ -11,7 +12,8 @@ const LONG_TAIL_BYTES = 768 * 1024;
 const PER_FOLDER = 30;
 const MAX_LISTED = 150;
 
-const ROOT = path.join(os.homedir(), '.claude', 'projects');
+// RP_CLAUDE_DIR: a test or demo reads another folder in place of ~/.claude.
+const ROOT = path.join(process.env.RP_CLAUDE_DIR || path.join(os.homedir(), '.claude'), 'projects');
 
 function tail(file: string, size: number, bytes: number): string {
   const fd = fs.openSync(file, 'r');
@@ -60,9 +62,62 @@ function describe(file: string, size: number): { title: string; cwd: string; bra
   return { title, cwd, branch };
 }
 
+/**
+ * Lines of a file that hold `query` (case-insensitive, plain text), at most `max`; `max` 1 is a
+ * "does it match" check. Windows has no grep, so this is what the search uses there.
+ */
+async function matchingLines(file: string, query: string, max: number): Promise<string[]> {
+  const lower = query.toLowerCase();
+  const found: string[] = [];
+  const stream = fs.createReadStream(file, { encoding: 'utf8' });
+  try {
+    for await (const line of readline.createInterface({ input: stream, crlfDelay: Infinity })) {
+      if (line.toLowerCase().includes(lower)) {
+        found.push(line);
+        if (found.length >= max) break;
+      }
+    }
+  } catch {
+    // unreadable or removed while reading
+  } finally {
+    stream.destroy();
+  }
+  return found;
+}
+
+/** The transcripts under ROOT that hold `query`, as grep -rl would list them. */
+async function filesWith(query: string): Promise<string[]> {
+  if (process.platform !== 'win32') {
+    return (await grep(['-r', '-l', '-i', '-F', '--include=*.jsonl', '-e', query, ROOT])).split('\n').filter(Boolean);
+  }
+  const files: string[] = [];
+  try {
+    for (const folder of fs.readdirSync(ROOT)) {
+      const dir = path.join(ROOT, folder);
+      let names: string[] = [];
+      try {
+        names = fs.readdirSync(dir).filter((n) => n.endsWith('.jsonl'));
+      } catch {
+        continue;
+      }
+      for (const name of names) files.push(path.join(dir, name));
+    }
+  } catch {
+    return [];
+  }
+  const hits: string[] = [];
+  // A few files at a time: fast enough, and the disk is not flooded.
+  for (let i = 0; i < files.length; i += 8) {
+    const batch = files.slice(i, i + 8);
+    const matched = await Promise.all(batch.map(async (f) => ((await matchingLines(f, query, 1)).length ? f : '')));
+    hits.push(...matched.filter(Boolean));
+  }
+  return hits;
+}
+
 function grep(args: string[]): Promise<string> {
   return new Promise((resolve) => {
-    execFile('grep', args, { maxBuffer: 64 * 1024 * 1024, timeout: 20000 }, (_err, out) => resolve(out ?? ''));
+    execFile('grep', args, { windowsHide: true, maxBuffer: 64 * 1024 * 1024, timeout: 20000 }, (_err, out) => resolve(out ?? ''));
   });
 }
 
@@ -92,7 +147,7 @@ function lineText(line: string): string {
 export async function searchConversations(query: string, openIds: Set<string>): Promise<ConversationHit[]> {
   const q = query.trim();
   if (q.length < 2) return [];
-  const files = (await grep(['-r', '-l', '-i', '-F', '--include=*.jsonl', '-e', q, ROOT])).split('\n').filter((f) => /\/[0-9a-f-]{36}\.jsonl$/.test(f));
+  const files = (await filesWith(q)).filter((f) => /[\\/][0-9a-f-]{36}\.jsonl$/.test(f));
   const withTime = files
     .map((file) => {
       try {
@@ -110,7 +165,10 @@ export async function searchConversations(query: string, openIds: Set<string>): 
   for (const f of withTime) {
     const { title, cwd, branch } = describe(f.file, f.size);
     if (!title) continue;
-    const lines = (await grep(['-i', '-F', '-m', '12', '-e', q, f.file])).split('\n').filter(Boolean);
+    const lines =
+      process.platform === 'win32'
+        ? await matchingLines(f.file, q, 12)
+        : (await grep(['-i', '-F', '-m', '12', '-e', q, f.file])).split('\n').filter(Boolean);
     const snippets: string[] = [];
     for (const line of lines) {
       const text = lineText(line).replace(/\s+/g, ' ');

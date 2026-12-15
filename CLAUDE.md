@@ -25,7 +25,7 @@ end-to-end test. No Rust, no herdr, no Synapse at runtime.
 | Installed build in `~/Applications/Wranglr.app` | In Progress | Last install 2026-12-02 15:36, e2e 42/42 on exactly that code (the state pushed that day, with the new logo). The user restarts it from the status bar ("New version installed · Restart"). |
 | Not yet seen in real use | Open | The stale-"working" rule (Record 004, rule 3); a timed task after runs by hand; "Describe it" in the pipeline editor; the GitHub connector against real GitHub (so far only the e2e's fake `gh`); the Review a PR and Investigate a failing build pipelines on real data; Post to Jira (needs a token that may write comments); PR notifications; the split; ⌘P search on the user's transcripts. |
 | One sound per notification | Open | Fixed (banner silent while the app's own sound is on); the user has not confirmed hearing one sound. |
-| Windows port | In Progress | Groundwork written on macOS, not run on Windows; the user continues on a Windows machine. What is done and open: `docs/windows.md`. |
+| Windows port | Done, in use | Run on Windows 11 on 2026-12-07: `npm run e2e:win` 8/8, installed with `npm run install-app:win`. Not yet run on macOS after the change (`npm run e2e` there before the next install). Open items: `docs/windows.md`. |
 | Marketing visual | Open | The user is generating one with an image model from a prompt (icon and dashboard screenshot attached); it may replace the screenshot on top of the README. |
 
 ## Next Step
@@ -33,8 +33,8 @@ end-to-end test. No Rust, no herdr, no Synapse at runtime.
 1. The user tries the new parts on real data (the list above). Fix what they report; after every
    change `npm run e2e`, then `npm run install-app`. Before every push, scan the staged changes for
    employer names, internal hosts, ticket keys and colleagues' names (Record 005).
-2. Windows: the user continues the port on Windows from `docs/windows.md`; keep every Windows
-   branch behind `process.platform === 'win32'` so macOS stays as it is.
+2. Windows: run `npm run e2e` on the Mac once to confirm macOS is unchanged; keep every Windows
+   branch behind `process.platform === 'win32'` (`isWindows` in the window).
 3. Ideas offered, none chosen yet. Screens: a page per ticket (Jira fields, PRs, builds, sessions,
    worktree, time), Builds (CI runs with "Investigate"), a "Waiting on" board for questions asked
    of others, hours per ticket, Changes (uncommitted work across repositories), a session timeline,
@@ -59,6 +59,7 @@ end-to-end test. No Rust, no herdr, no Synapse at runtime.
 | 2026-12-02 | Toolbar: the screens (Dashboard, Scheduled, Resume, Plans) are one tab group; the connector lists (Tickets, PRs) are outlined menus beside it. No Stack menu. | The user wanted screens and menus to look different, and found the Stack menu useless. |
 | 2026-12-02 | Logo: a bold white W whose top strokes are a longhorn's horns, with two amber wings, on a dark tile without a light rim (`build/source/icon-1254.png`, an image the user generated and chose; its black surround was cut to transparency). `npm run icon` renders `build/icon.png` (tile at 824 px, no added edge), the `.icns` and `src/renderer/logo.png`; the window shows that image (toolbar 26 px, welcome 72 px), not a drawn glyph. Rejected: the W-as-lasso, hat, dog and horse concepts, a fine longhorn silhouette (chosen first, replaced the same day), and a simplified vector glyph for the toolbar (looked like a toy). | The user wanted a full, characterful mark; the W-horns reads at 16 px and keeps the initial. |
 | 2026-12-02 | Windows groundwork sits behind `process.platform === 'win32'`: PowerShell terminals, `where claude`, environment tokens, `safeStorage` for typed tokens, `npm run dist:win`. Hooks, shell integration, shortcuts and the e2e are left for the Windows machine. | `docs/windows.md`; nothing could be run on Windows from this Mac. |
+| 2026-12-07 | Windows: PowerShell with an encoded integration (claude wrapper, autorun), `psQuote` for 5.1's argument passing, hooks unchanged (Claude runs them in Git Bash), Ctrl+Shift+<key> shortcuts, no menu bar, title bar overlay, taskbar overlay badge, Node search instead of grep, `windowsHide` on every child process, a Start menu shortcut with the app id for toasts. | `docs/windows.md`; plain Ctrl keys belong to the shell and Claude, as in Windows Terminal. |
 | 2026-12-01 | One sound per event (the banner is silent while the app's own sound is on); the first start of the packaged app sends one notification so macOS asks for permission. | The user heard two sounds. |
 | 2026-12-01 | A timed task is blocked for the day only by a scheduled run started after its schedule was last changed; runs by hand never count. | The user tried the morning watch by hand three times, and its 16:27 run never came. |
 | 2026-12-01 | "Describe it" in the pipeline editor: one headless `claude -p` turn with `--tools ""`, `--strict-mcp-config` and `--no-session-persistence`, run in `<userData>/drafts`, answers JSON that fills the draft; nothing is saved until Save; asked first when it would replace the user's steps. A new pipeline has no steps and shows only the description box (and "Or write the steps yourself"); one without steps is not offered for a run. Generation state lives per pipeline outside the editor, and a result waits until its own pipeline's editor is open. The editor resets its draft only when the stored pipeline's content changes, not on every state push. | The user wants plain words without knowing the placeholders; no tools and no saved conversation keep it fast and out of Resume and search. |
@@ -75,6 +76,8 @@ npm run typecheck
 npm run e2e          # drives the real app in a hidden window; starts real Claude sessions (a few tokens)
 npm run install-app  # macOS: package, ad-hoc sign, copy to ~/Applications/Wranglr.app
 npm run dist:win     # Windows: package into release/win-unpacked
+npm run install-app:win  # Windows: package, copy to %LOCALAPPDATA%\Programs\Wranglr, start it
+npm run e2e:win      # Windows: smoke test (PowerShell, hooks, resume; a few tokens)
 npm run icon         # macOS: build/icon.png, build/icon.icns and src/renderer/logo.png from build/source/icon-1254.png
 ```
 

@@ -423,6 +423,13 @@ export interface RpApi {
   openInIde(base: string, ref: string): Promise<string>;
   /** Quits and opens the app again; every session comes back. */
   relaunch(): void;
+  /** `process.platform` of the main process ('darwin', 'win32', ...). */
+  platform: string;
+  /** Windows: colours the title bar buttons drawn over the toolbar for the window's theme. */
+  setChromeTheme(theme: 'dark' | 'light'): void;
+  /** The clipboard's text (Windows terminals paste through this; macOS uses the Edit menu). */
+  readClipboard(): Promise<string>;
+  writeClipboard(text: string): void;
   /** Sets the worktree a session works in from a folder the user picks (`pick`), or forgets it. */
   setWorkPath(id: string, pick: boolean): Promise<ActionResult>;
   /** What the window shows; with Today on screen, finished sessions need no attention call. */

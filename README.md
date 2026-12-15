@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  macOS &nbsp;·&nbsp; Windows port in progress &nbsp;·&nbsp; Electron + React + xterm.js
+  macOS &nbsp;·&nbsp; Windows &nbsp;·&nbsp; Electron + React + xterm.js
 </p>
 
 ---
@@ -106,7 +106,7 @@ To install it as an app:
 
 ```sh
 npm run install-app   # macOS: builds, ad-hoc signs and copies Wranglr.app to ~/Applications
-npm run dist:win      # Windows: builds release/win-unpacked/Wranglr.exe
+npm run install-app:win   # Windows: builds, copies to %LOCALAPPDATA%\Programs\Wranglr and starts it
 ```
 
 After an install over a running Wranglr, the status bar offers **Restart**, and every session
@@ -139,9 +139,7 @@ comes back.
 
 ## Platforms
 
-Wranglr is developed on macOS. The Windows groundwork is in place (PowerShell terminals, token
-storage, packaging); hooks, shell integration and shortcuts are next. See
-[docs/windows.md](docs/windows.md) for the state and the plan.
+Wranglr is developed on macOS and runs on Windows (PowerShell terminals, the same hooks, Ctrl+Shift shortcuts instead of ⌘, a taskbar badge instead of the Dock's). Claude Code on Windows needs Git for Windows. See [docs/windows.md](docs/windows.md).
 
 ## Development
 
@@ -149,6 +147,7 @@ storage, packaging); hooks, shell integration and shortcuts are next. See
 npm start            # build and run from the checkout
 npm run typecheck
 npm run e2e          # drives the real app in a hidden window against a throwaway fixture
+npm run e2e:win      # Windows: the smoke test for what differs there
 npm run icon         # macOS: re-render build/icon.icns
 ```
 

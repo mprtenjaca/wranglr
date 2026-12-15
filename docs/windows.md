@@ -1,60 +1,51 @@
 # Windows port
 
-Wranglr was built on macOS. This page lists what already runs on Windows and what is left, so the
-port can continue on a Windows machine. Nothing here may change the macOS behaviour: every Windows
-branch sits behind `process.platform === 'win32'`.
+Wranglr was built on macOS and runs on Windows too. Nothing here changes the macOS behaviour:
+every Windows branch sits behind `process.platform === 'win32'` (or `isWindows` in the window).
 
-## Build and run
+## Build, test and install
 
 ```powershell
 npm install
-npm start            # build and run from the checkout
+npm start                # build and run from the checkout
 npm run typecheck
-npm run dist:win     # package into release\win-unpacked\Wranglr.exe
+npm run e2e:win          # Windows smoke test: real app, PowerShell, real Claude sessions (a few tokens)
+npm run dist:win         # package into release\win-unpacked\Wranglr.exe
+npm run install-app:win  # package, copy to %LOCALAPPDATA%\Programs\Wranglr and start it
 ```
 
-`@lydell/node-pty` ships prebuilt Windows binaries (ConPTY), so no compiler is needed.
+`@lydell/node-pty` ships prebuilt Windows binaries (ConPTY), so no compiler is needed. Claude Code
+on Windows needs Git for Windows (it runs its Bash tool and its hooks in Git Bash), and so does
+Wranglr's hook command.
 
-## Done (written on macOS, not yet run on Windows)
+## How it works on Windows (run and checked on Windows 11, 2026-12-07)
 
-| Part | Where | What it does on Windows |
-|------|-------|-------------------------|
-| Terminal shell | `src/main/terminals.ts` `start()` | Opens `powershell.exe -NoLogo`; an autorun command runs with `-NoExit -Command`, so the shell stays after it. |
-| PATH | `src/main/terminals.ts` `childEnv()` | Keeps the inherited PATH (the macOS Homebrew folders are added only on macOS). |
-| Finding `claude` | `src/main/plans.ts` `findClaude()` | `where claude`, first line. |
-| Tokens from the environment | `src/main/work.ts` `readShellTokens()` | Reads `JIRA_API_TOKEN` / `ATLASSIAN_API_TOKEN` / `BITBUCKET_API_TOKEN` from the process environment, the email from `git config --global user.email`. |
-| Tokens typed in Settings | `src/main/work.ts` `SafeStorageSecrets` | Encrypted with Electron's `safeStorage` (DPAPI, bound to the Windows user) in `tokens.json` in the app's data folder. |
-| Opening a file reference | `src/main/main.ts` `openInIde` | The system's default app (finding the running IntelliJ is macOS only). |
-| Notification settings link | `src/main/main.ts` `openExternal` | `ms-settings:notifications`. |
-| Toast notifications | `src/main/main.ts` `app.whenReady` | `app.setAppUserModelId('dev.local.wranglr')`. |
-| Package | `package.json` `dist:win`, `build.win` | An unpacked folder with `Wranglr.exe`, icon from `build/icon.png`. |
+| Part | Where | On Windows |
+|------|-------|------------|
+| Terminal shell | `terminals.ts` `start()`, `powerShell()` | PowerShell 7 (`pwsh.exe`) when installed, else Windows PowerShell, with the user's profile. The integration runs as `-NoExit -EncodedCommand` (not a script file, so the execution policy does not block it). |
+| Shell integration | `terminals.ts` `POWERSHELL_INTEGRATION` | Defines a `claude` function adding `--settings <hooks file>` (a Claude typed by hand is tracked), runs `WRANGLR_AUTORUN` before the first prompt, sets UTF-8 output. |
+| Claude started by the app | `main.ts` `claudeCommand()`, `terminals.ts` `psQuote()` | `& (Get-Command claude -CommandType Application,ExternalScript …).Source --settings '…' …`. Windows PowerShell 5.1 drops the double quotes inside arguments to programs, so `psQuote` escapes them for it; a prompt with `"`, `'`, spaces and new lines reaches Claude intact. |
+| Hooks | `hooks.ts` (unchanged) | Claude Code runs hook commands in Git Bash, so the `curl` command works as on macOS. |
+| Title detection | `terminals.ts` | ConPTY passes Claude's OSC titles (`✳` when idle) through unchanged. |
+| Worktree following | `main.ts` `fromBashPath()`, `usesItsFolder()` | Git Bash paths (`/c/Users/…`) become `C:/Users/…`; `curl.exe` counts as `curl`. |
+| Conversation search | `conversations.ts` `filesWith()`, `matchingLines()` | Windows has no `grep`: the transcripts are read in Node (same matches, plain text, case-insensitive). |
+| Finding `claude` | `plans.ts` `findClaude()` | `where claude`, a `.exe` first (Node cannot start the npm install's `claude.cmd` without a shell). |
+| Child processes | every `execFile`/`spawn` | `windowsHide: true`, so `git`, `gh` and `claude` do not flash console windows. |
+| Window | `main.ts` `createWindow()`, `styles.css` | The toolbar is the title bar; Windows draws minimise/maximise/close over its right end (`titleBarOverlay`, coloured per theme through `setChromeTheme`). No menu bar: its accelerators would take Ctrl+R, Ctrl+W, Ctrl+C from the terminals. |
+| Shortcuts | `renderer/platform.ts` | `Ctrl+Shift+<key>` for every ⌘ shortcut (K, N, T, J, P, B, `,`, 1–9), as Windows Terminal does; plain Ctrl keys stay with the shell and Claude. Labels follow (`kbd()`). |
+| Copy and paste | `Terminal.tsx` `windowsClipboardKey()` | Ctrl+C copies when text is selected (else interrupts), Ctrl+Shift+C copies, Ctrl+V and Ctrl+Shift+V paste, through the main process's clipboard. |
+| Waiting sessions | `main.ts` `updateBadge()`, `signal()` | A taskbar overlay (amber dot, one pip per waiting session up to three) instead of the Dock badge; the taskbar button flashes instead of the Dock bounce. |
+| Notifications | `main.ts` `ensureStartMenuShortcut()` | The installed app writes its Start menu shortcut with the app id (`dev.local.wranglr`); without it Windows shows no toasts. |
+| IntelliJ | `main.ts` `findIdeaWindows()` | The running `idea64.exe` opens the file at its line; else the file is shown in its folder (opening it could run a script). |
+| Tokens | `work.ts` | Environment variables and `git config`; typed tokens encrypted with `safeStorage` (DPAPI). |
+| Text | renderer | "Explorer" and "this PC" instead of "Finder" and "this Mac". |
 
-## Open, in a sensible order
+## Open
 
-1. **Hooks.** `src/main/hooks.ts` writes each hook as a POSIX shell command with `curl`. Check how
-   Claude Code on Windows runs hook commands (Git Bash or `cmd`). If not through a POSIX shell,
-   write the hook as a small Node script run by the app's own binary
-   (`ELECTRON_RUN_AS_NODE=1 "<Wranglr.exe>" hook.js <event>`) that posts standard input to
-   `RP_HOOK_URL`. Without hooks there is no working / needs you / done state.
-2. **PowerShell integration.** The zsh `ZDOTDIR` wrapper (`src/main/terminals.ts`, `ZSH_FILES`)
-   does three things a PowerShell script must do too: define a `claude` function that adds
-   `--settings <hooks file>` (so a Claude typed by hand is tracked), run `WRANGLR_AUTORUN` before
-   the first prompt, and report the current folder (OSC 7 from the `prompt` function). Start it
-   with `-NoExit -Command ". '<wranglr.ps1>'"` and keep the user's own profile running.
-3. **Title detection.** The interrupt detection reads Claude's terminal title (`✳` when idle, a
-   spinner while working). Check that ConPTY passes the OSC title sequences through unchanged.
-4. **Transcript paths.** `src/main/conversations.ts` finds a session's transcript in
-   `~/.claude/projects/<folder name>`; check how Claude Code turns `C:\Users\...` into that folder
-   name on Windows.
-5. **Worktree following.** `src/main/main.ts` (`toolFolders`, `usesItsFolder`) parses `cd`,
-   `pushd`, `git -C` and file paths with POSIX separators; add backslash paths and drive letters.
-6. **Shortcuts.** `src/renderer/App.tsx` and `src/renderer/Terminal.tsx` listen for `metaKey`
-   (Cmd). On Windows decide which Ctrl shortcuts the app takes without stealing the shell's own
-   (Ctrl+C, Ctrl+R, Ctrl+P …), and update the labels (`⌘K` and the like).
-7. **Badge.** The Dock badge and bounce (`app.dock`) do nothing on Windows; a taskbar overlay icon
-   (`win.setOverlayIcon`) or `win.flashFrame` would show waiting sessions.
-8. **IntelliJ.** Find a running `idea64.exe` and open the file at its line (`--line N`).
-9. **End-to-end test.** `e2e/run.mjs` types zsh commands into the terminals (`printf`, `curl`,
-   `sleep`); a Windows run needs PowerShell equivalents or a POSIX shell for those lines.
-10. **Text.** The window says "Mac" in a few places (notifications help, the first-start
-    notification); make it neutral or platform-specific.
+1. **Install over a running app.** Windows locks a running program's files, so
+   `install-app:win` asks to quit Wranglr first; the "New version installed · Restart" flow of
+   macOS does not apply.
+2. **The full e2e.** `e2e/run.mjs` types zsh commands (`printf`, `curl`, `$((…))`); Windows has the
+   shorter `e2e/win-smoke.mjs` for what differs. Porting the rest means PowerShell lines for those.
+3. **Folder trust.** A folder Claude has not seen asks "Do you trust this folder?" in the terminal,
+   as in any terminal; the smoke test answers it for its fixture.

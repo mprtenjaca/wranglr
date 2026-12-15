@@ -1,3 +1,4 @@
+import { FILE_MANAGER, kbd, shortcutKey } from './platform';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { APP_NAME, PROJECT_COLORS } from '../shared/brand';
 import { type AppState, type ClaudeConversation, type NewSession, type Plan, type Project, type Secrets, type SessionView, type Settings, type Skill, type WorkTicket } from '../shared/types';
@@ -113,6 +114,7 @@ export function App() {
     const apply = () => {
       const theme = themeChoice === 'system' ? (system.matches ? 'light' : 'dark') : themeChoice;
       document.documentElement.dataset.theme = theme;
+      rp.setChromeTheme(theme);
       // The terminal stays dark in the light theme: Claude Code and the shell are set up for a dark
       // background, and their colours would turn unreadable on a light one.
       setTerminalTheme('dark');
@@ -327,8 +329,8 @@ export function App() {
   // Keyboard: ⌘K skills, ⌘N new session, ⌘T new terminal, ⌘J today, ⌘B git panel, ⌘, settings, ⌘1-9 sessions.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!e.metaKey || e.ctrlKey || e.altKey || !state) return;
-      const k = e.key.toLowerCase();
+      const k = shortcutKey(e);
+      if (!k || !state) return;
       if (k === 'k') {
         e.preventDefault();
         setPalette((p) => !p);
@@ -400,7 +402,7 @@ export function App() {
           },
         },
         { label: 'Rename…', onClick: () => setRename({ title: 'Rename project', label: 'Name', value: p.name, save: async (v) => setState(await rp.renameProject(p.id, v)) }) },
-        { label: 'Show in Finder', onClick: () => void rp.openPath(p.path) },
+        { label: `Show in ${FILE_MANAGER}`, onClick: () => void rp.openPath(p.path) },
         {
           label: 'Remove from the app',
           danger: true,
@@ -456,7 +458,7 @@ export function App() {
         <span className="divider" />
         {/* Screens: each opens a view in the main area. */}
         <nav className="view-tabs" aria-label="Screens">
-          <button className={`tool${view === 'today' ? ' on' : ''}`} onClick={() => setView('today')} title="Dashboard (⌘J)">
+          <button className={`tool${view === 'today' ? ' on' : ''}`} onClick={() => setView('today')} title={`Dashboard (${kbd('J')})`}>
             <Sun /> <span className="tool-label">Dashboard</span>
             {needs > 0 && <span className="count red">{needs}</span>}
           </button>
@@ -471,7 +473,7 @@ export function App() {
               setConvFullText(false);
               setView('conversations');
             }}
-            title="Claude sessions on this computer: resume any of them here; ⌘P searches everything said in them"
+            title={`Claude sessions on this computer: resume any of them here; ${kbd('P')} searches everything said in them`}
           >
             <HistoryIcon /> <span className="tool-label">Resume</span>
           </button>
@@ -490,14 +492,14 @@ export function App() {
           <PrsMenu state={state} skills={skills} onRunSkill={(s) => runSkill(s, true)} onSettings={() => setSettingsOpen(true)} />
         )}
         <span className="grow" />
-        <button className={`tool${palette ? ' on' : ''}`} onClick={() => setPalette(true)} title="Skills (⌘K)">
+        <button className={`tool${palette ? ' on' : ''}`} onClick={() => setPalette(true)} title={`Skills (${kbd('K')})`}>
           <Bolt /> <span className="tool-label">Skills</span>
-          <kbd>⌘K</kbd>
+          <kbd>{kbd('K')}</kbd>
         </button>
-        <button className="btn primary" onClick={() => newSessionIn(currentGroup)} title="New session with options (⌘N) · a plain terminal: ⌘T">
+        <button className="btn primary" onClick={() => newSessionIn(currentGroup)} title={`New session with options (${kbd('N')}) · a plain terminal: ${kbd('T')}`}>
           <Plus /> Session
         </button>
-        <button className="icon-btn" aria-label="Settings" title="Settings (⌘,)" onClick={() => setSettingsOpen(true)}>
+        <button className="icon-btn" aria-label="Settings" title={`Settings (${kbd(',')})`} onClick={() => setSettingsOpen(true)}>
           <Sliders />
         </button>
       </header>
@@ -704,7 +706,7 @@ export function App() {
           </>
         )}
         <span className="stat keys">
-          <kbd>⌘K</kbd> skills <kbd>⌘N</kbd> session <kbd>⌘T</kbd> terminal <kbd>⌘J</kbd> dashboard <kbd>⌘P</kbd> search
+          <kbd>{kbd('K')}</kbd> skills <kbd>{kbd('N')}</kbd> session <kbd>{kbd('T')}</kbd> terminal <kbd>{kbd('J')}</kbd> dashboard <kbd>{kbd('P')}</kbd> search
         </span>
       </footer>
 

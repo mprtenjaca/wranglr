@@ -61,10 +61,14 @@ function findClaude(): Promise<string> {
   claudeBin ??= new Promise((resolve) => {
     if (process.platform === 'win32') {
       // `where` lists every match, one per line; the first is the one a terminal would run.
-      execFile('where', ['claude'], { env: childEnv(), timeout: 8000 }, (_err, out) => resolve((out ?? '').split(/\r?\n/)[0].trim() || 'claude'));
+      // A native claude.exe first: Node cannot spawn the npm install's claude.cmd without a shell.
+      execFile('where', ['claude'], { env: childEnv(), timeout: 8000, windowsHide: true }, (_err, out) => {
+        const found = (out ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        resolve(found.find((f) => /\.exe$/i.test(f)) ?? found[0] ?? 'claude');
+      });
       return;
     }
-    execFile('/bin/zsh', ['-ilc', 'printf "__WRANGLR_CLAUDE__%s" "$(command -v claude)"'], { env: childEnv(), timeout: 8000 }, (_err, out) => {
+    execFile('/bin/zsh', ['-ilc', 'printf "__WRANGLR_CLAUDE__%s" "$(command -v claude)"'], { windowsHide: true, env: childEnv(), timeout: 8000 }, (_err, out) => {
       const at = (out ?? '').lastIndexOf('__WRANGLR_CLAUDE__');
       resolve(at < 0 ? 'claude' : out.slice(at + 18).trim() || 'claude');
     });
@@ -183,7 +187,7 @@ export async function draftPipeline(description: string, example: Pipeline, cwd:
   if (!description.trim()) throw new Error('Describe first what the pipeline should do.');
   const bin = await findClaude();
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--no-session-persistence', '--strict-mcp-config', '--permission-mode', 'dontAsk', '--tools', ''];
-  const child = spawn(bin, args, { cwd, env: childEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(bin, args, { cwd, env: childEnv(), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
   child.stdin.end(draftPrompt(description, example));
   let result = '';
   let failure = '';
@@ -315,7 +319,7 @@ export class PlanRunner {
       '--disallowedTools',
       ...DENIED_TOOLS,
     ];
-    const child = spawn(bin, args, { cwd: plan.cwd, env: childEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(bin, args, { windowsHide: true, cwd: plan.cwd, env: childEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
     this.procs.set(plan.id, child);
     // The prompt goes on standard input: the tool lists above would swallow a prompt argument.
     child.stdin.end(prompt);
@@ -367,8 +371,8 @@ export class PlanRunner {
     const file = path.join(plan.cwd, 'docs', 'notes', `${plan.ticket || slug(plan.input)}-${slug(suffix || 'overview')}.open.md`);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, markdown.trim() + '\n');
-    const ignored = await new Promise<boolean>((resolve) => execFile('git', ['-C', plan.cwd, 'check-ignore', '-q', file], { env: childEnv() }, (err) => resolve(!err)));
-    const inRepo = await new Promise<boolean>((resolve) => execFile('git', ['-C', plan.cwd, 'rev-parse', '--git-dir'], { env: childEnv() }, (err) => resolve(!err)));
+    const ignored = await new Promise<boolean>((resolve) => execFile('git', ['-C', plan.cwd, 'check-ignore', '-q', file], { windowsHide: true, env: childEnv() }, (err) => resolve(!err)));
+    const inRepo = await new Promise<boolean>((resolve) => execFile('git', ['-C', plan.cwd, 'rev-parse', '--git-dir'], { windowsHide: true, env: childEnv() }, (err) => resolve(!err)));
     this.deps.update(id, (p) => {
       p.overviewPath = file;
       p.overviewTracked = inRepo && !ignored;

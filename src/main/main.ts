@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, shell } from 'electron';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import dns from 'node:dns';
@@ -11,7 +11,7 @@ import { createWorktree, gitDiff, gitHead, gitInfo, gitLog, gitShow, gitWhere } 
 import { startHookServer, writeHookSettings, type HookEvent, type HookServer } from './hooks';
 import { listSkills } from './skills';
 import { Store } from './store';
-import { childEnv, shellQuote, Terminals, writeShellIntegration } from './terminals';
+import { childEnv, psQuote, shellQuote, Terminals, writeShellIntegration } from './terminals';
 import { Work } from './work';
 import { draftPipeline, PlanRunner } from './plans';
 import { type NewPlan, type Plan } from '../shared/types';
@@ -36,6 +36,11 @@ app.on('second-instance', () => {
 
 /** End-to-end tests drive a window that is never shown, so it cannot get in the user's way. */
 const HIDDEN = !!process.env.RP_HIDDEN;
+/** Windows: the title bar buttons sit on the toolbar (58 px), in the toolbar's colours per theme. */
+const WIN_TITLE_BAR = {
+  dark: { color: '#0e0e0e', symbolColor: '#e8e8e8', height: 57 },
+  light: { color: '#f4f4f2', symbolColor: '#1a1a1a', height: 57 },
+};
 const DEFAULT_COLS = 120;
 const DEFAULT_ROWS = 32;
 /** Pause between terminals coming back at start, so they do not all start in the same second. */
@@ -109,6 +114,39 @@ function signal(kind: 'done' | 'needs', force = false): void {
   if (process.env.RP_DEBUG) console.log(`[chime] ${kind}`);
   if (force || store.get().settings.sound) send('chime', kind);
   if (!HIDDEN && win && !win.isFocused()) app.dock?.bounce(kind === 'needs' ? 'critical' : 'informational');
+  // Windows has no Dock: the taskbar button flashes until the window is used.
+  if (process.platform === 'win32' && !HIDDEN && win && !win.isDestroyed() && !win.isFocused()) win.flashFrame(true);
+}
+
+/** Windows: a small round count drawn for the taskbar button (the Dock badge's stand-in). */
+function overlayBadge(count: number): Electron.NativeImage {
+  const size = 16;
+  const pixels = Buffer.alloc(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const d = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2);
+      const alpha = Math.max(0, Math.min(1, size / 2 - d));
+      const i = (y * size + x) * 4;
+      // BGRA: the app's amber, so it reads as "needs you" on light and dark taskbars.
+      pixels[i] = 0x2a;
+      pixels[i + 1] = 0x9e;
+      pixels[i + 2] = 0xf5;
+      pixels[i + 3] = Math.round(alpha * 255);
+    }
+  }
+  // A white pip per waiting session, up to three, reads at 16 px better than a drawn digit.
+  const pips = Math.min(count, 3);
+  for (let p = 0; p < pips; p++) {
+    const cx = size / 2 + (p - (pips - 1) / 2) * 4;
+    for (let y = 6; y < 10; y++) {
+      for (let x = Math.round(cx - 1); x <= Math.round(cx); x++) {
+        const i = (y * size + x) * 4;
+        pixels[i] = pixels[i + 1] = pixels[i + 2] = 0xff;
+        pixels[i + 3] = 0xff;
+      }
+    }
+  }
+  return nativeImage.createFromBitmap(pixels, { width: size, height: size });
 }
 
 let pushTimer: NodeJS.Timeout | null = null;
@@ -124,7 +162,12 @@ function pushState(): void {
 function updateBadge(): void {
   const waiting = store.get().sessions.filter((s) => unseen.has(s.id) || terminals.status(s.id) === 'blocked').length;
   app.dock?.setBadge(waiting ? String(waiting) : '');
+  if (process.platform === 'win32' && win && !win.isDestroyed() && lastOverlay !== waiting) {
+    lastOverlay = waiting;
+    win.setOverlayIcon(waiting ? overlayBadge(waiting) : null, waiting ? `${waiting} session${waiting === 1 ? '' : 's'} waiting for you` : '');
+  }
 }
+let lastOverlay = -1;
 
 const terminals = new Terminals(
   (id, data) => {
@@ -329,6 +372,11 @@ function notify(title: string, body: string, sessionId?: string, url?: string): 
 
 /** `claude` with the session hooks, as a shell command. `command` skips the wrapper the shell integration defines. */
 function claudeCommand(args: string[]): string {
+  if (process.platform === 'win32') {
+    // PowerShell: the program itself, past the `claude` function the integration defines.
+    const exe = '(Get-Command claude -CommandType Application,ExternalScript | Select-Object -First 1).Source';
+    return ['&', exe, '--settings', psQuote(hookSettingsFile), ...args.map(psQuote)].join(' ');
+  }
   return ['command', 'claude', '--settings', shellQuote(hookSettingsFile), ...args.map(shellQuote)].join(' ');
 }
 
@@ -469,7 +517,18 @@ function toolFolders(data: ToolHook, base: string): string[] {
   const home = app.getPath('home');
   return found
     .filter((p) => p && !p.includes('$'))
+    .map(fromBashPath)
     .map((p) => (p === '~' ? home : p.startsWith('~/') ? path.join(home, p.slice(2)) : path.resolve(base, p)));
+}
+
+/**
+ * Claude's Bash on Windows is Git Bash, whose commands name drives as `/c/Users/...`; Node needs
+ * `C:/Users/...`. Elsewhere a path stays as it is.
+ */
+function fromBashPath(p: string): string {
+  if (process.platform !== 'win32') return p;
+  const m = /^\/([a-zA-Z])(\/.*)?$/.exec(p);
+  return m ? `${m[1].toUpperCase()}:${m[2] ?? '/'}` : p;
 }
 
 /** The nearest folder that exists, for a path that may name a file or something not written yet. */
@@ -521,7 +580,9 @@ function usesItsFolder(command: string): boolean {
     .split(/&&|\|\||[;|\n]/)
     .map((part) => part.trim().replace(/^(?:[A-Z_][A-Z0-9_]*=\S*\s+)*/, '').split(/\s+/)[0] ?? '')
     .filter(Boolean);
-  return programs.length === 0 || programs.some((p) => !FOLDERLESS.has(path.basename(p)));
+  // On Windows a program may be named with its extension (`curl.exe`).
+  const name = (p: string) => (process.platform === 'win32' ? path.basename(p).replace(/\.exe$/i, '').toLowerCase() : path.basename(p));
+  return programs.length === 0 || programs.some((p) => !FOLDERLESS.has(name(p)));
 }
 async function followWorktree(sessionId: string, ...calls: ToolHook[]): Promise<Touch> {
   const session = findSession(sessionId);
@@ -1043,6 +1104,19 @@ ipcMain.on('markPlanSeen', (_e, id: string) => {
   });
   pushState();
 });
+ipcMain.on('setChromeTheme', (_e, theme: 'dark' | 'light') => {
+  if (process.platform !== 'win32' || !win || win.isDestroyed()) return;
+  try {
+    win.setTitleBarOverlay(WIN_TITLE_BAR[theme === 'light' ? 'light' : 'dark']);
+  } catch {
+    // a window without an overlay
+  }
+});
+ipcMain.handle('readClipboard', () => clipboard.readText());
+ipcMain.on('writeClipboard', (_e, text: string) => {
+  if (typeof text === 'string' && text) clipboard.writeText(text);
+});
+
 ipcMain.on('relaunch', () => {
   app.relaunch();
   app.quit();
@@ -1092,12 +1166,24 @@ ipcMain.handle('refreshWork', () => work.refresh());
  */
 function findIdea(): Promise<string> {
   return new Promise((resolve) => {
-    execFile('ps', ['-axo', 'command'], { timeout: 5000 }, (_err, out) => {
+    execFile('ps', ['-axo', 'command'], { windowsHide: true, timeout: 5000 }, (_err, out) => {
       const running = /(\/\S.*?IntelliJ IDEA[^/]*\.app)\/Contents\/MacOS\/idea/.exec(out ?? '')?.[1];
       const home = app.getPath('home');
       const installed = [path.join(home, 'Applications/IntelliJ IDEA.app'), '/Applications/IntelliJ IDEA.app', path.join(home, 'Applications/IntelliJ IDEA Ultimate.app'), '/Applications/IntelliJ IDEA CE.app'].find((p) => fs.existsSync(p));
       resolve(running ?? installed ?? '');
     });
+  });
+}
+
+/** Windows: the idea64.exe that runs now, else '' (the file is then shown in its folder). */
+function findIdeaWindows(): Promise<string> {
+  return new Promise((resolve) => {
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', '(Get-Process idea64 -ErrorAction SilentlyContinue | Select-Object -First 1).Path'],
+      { timeout: 8000, windowsHide: true },
+      (_err, out) => resolve((out ?? '').trim().split(/\r?\n/)[0] ?? ''),
+    );
   });
 }
 
@@ -1112,7 +1198,7 @@ ipcMain.handle('openInIde', async (_e, base: string, ref: string): Promise<strin
   let file = path.isAbsolute(name) ? name : path.join(base, name);
   if (!fs.existsSync(file)) {
     const found = await new Promise<string>((resolve) =>
-      execFile('git', ['-C', base, 'ls-files', '--', `*${name.startsWith('/') ? name : `/${name}`}`, name], { env: childEnv(), timeout: 8000 }, (_err, out) => resolve((out ?? '').split('\n')[0] ?? '')),
+      execFile('git', ['-C', base, 'ls-files', '--', `*${name.startsWith('/') ? name : `/${name}`}`, name], { windowsHide: true, env: childEnv(), timeout: 8000 }, (_err, out) => resolve((out ?? '').split('\n')[0] ?? '')),
     );
     if (!found) return `${name} is not in ${path.basename(base)}.`;
     file = path.join(base, found);
@@ -1120,14 +1206,25 @@ ipcMain.handle('openInIde', async (_e, base: string, ref: string): Promise<strin
   if (process.env.RP_DEBUG) console.log(`[ide] ${file}${line ? ` line ${line}` : ''}`);
   // A test run never opens the IDE.
   if (HIDDEN) return '';
-  // Finding the running IntelliJ works on macOS only; elsewhere the system's default app opens the file.
+  if (process.platform === 'win32') {
+    // The running idea64.exe takes the file over from a second start, at its line.
+    const exe = await findIdeaWindows();
+    // Shown in its folder, not opened: Windows would run a .bat, .js or .exe instead of showing it.
+    if (!exe) {
+      shell.showItemInFolder(path.normalize(file));
+      return '';
+    }
+    execFile(exe, [...(line ? ['--line', line] : []), file], { env: childEnv(), windowsHide: true }, (err) => err && shell.showItemInFolder(path.normalize(file)));
+    return '';
+  }
+  // Finding the running IntelliJ works on macOS and Windows; elsewhere the system's default app opens the file.
   const idea = process.platform === 'darwin' ? await findIdea() : '';
   if (!idea) {
     void shell.openPath(file);
     return '';
   }
   // The launcher hands the file to the IntelliJ that runs, the way JetBrains' own scripts do.
-  execFile('open', ['-na', path.join(idea, 'Contents/MacOS/idea'), '--args', ...(line ? ['--line', line] : []), file], { env: childEnv() }, (err) => err && void shell.openPath(file));
+  execFile('open', ['-na', path.join(idea, 'Contents/MacOS/idea'), '--args', ...(line ? ['--line', line] : []), file], { windowsHide: true, env: childEnv() }, (err) => err && void shell.openPath(file));
   return '';
 });
 ipcMain.handle('openExternal', (_e, url: string) => {
@@ -1183,8 +1280,10 @@ function createWindow(): void {
     minWidth: 980,
     minHeight: 620,
     backgroundColor: '#0e0e0e',
-    titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 18, y: 22 },
+    ...(process.platform === 'win32'
+      ? // The toolbar is the title bar; Windows draws its minimise/maximise/close buttons over its right end.
+        { titleBarStyle: 'hidden' as const, titleBarOverlay: WIN_TITLE_BAR.dark }
+      : { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 18, y: 22 } }),
     title: APP_NAME,
     show: false,
     webPreferences: {
@@ -1198,6 +1297,7 @@ function createWindow(): void {
   win.loadFile(path.join(__dirname, '../renderer/index.html'));
   if (!HIDDEN) win.once('ready-to-show', () => win?.show());
   win.on('focus', () => {
+    if (process.platform === 'win32') win?.flashFrame(false);
     const selected = store.get().selectedSessionId;
     if (selected && currentView === 'session' && unseen.delete(selected)) pushState();
     if (!process.env.RP_NO_WORK) work.refreshIfOlder(WORK_ON_FOCUS_MS);
@@ -1226,7 +1326,13 @@ function createWindow(): void {
 
 app.whenReady().then(async () => {
   // Windows shows toast notifications only for an app with an id (the same as electron-builder's appId).
-  if (process.platform === 'win32') app.setAppUserModelId('dev.local.wranglr');
+  if (process.platform === 'win32') {
+    app.setAppUserModelId('dev.local.wranglr');
+    // No menu bar: its accelerators (Ctrl+R reload, Ctrl+W close, Ctrl+C copy …) would take keys
+    // the shell and Claude need. The window handles its own shortcuts (Ctrl+Shift+…).
+    Menu.setApplicationMenu(null);
+    ensureStartMenuShortcut();
+  }
   if (HIDDEN) app.dock?.hide();
   if (!app.isPackaged && !HIDDEN) {
     try {
@@ -1268,6 +1374,22 @@ app.whenReady().then(async () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
+
+/**
+ * Windows shows an app's notifications only when a Start menu shortcut carries its app id. The
+ * installed app writes (or points back at itself) that shortcut on every start, so a move or
+ * reinstall keeps working. Not for a run from the checkout or a test.
+ */
+function ensureStartMenuShortcut(): void {
+  if (!app.isPackaged || HIDDEN) return;
+  try {
+    const link = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', `${APP_NAME}.lnk`);
+    const options = { target: process.execPath, cwd: path.dirname(process.execPath), appUserModelId: 'dev.local.wranglr', description: 'Claude Code sessions, grouped by project' };
+    shell.writeShortcutLink(link, fs.existsSync(link) ? 'update' : 'create', options);
+  } catch {
+    // no shortcut: everything but notifications still works
+  }
+}
 
 /**
  * The first start of the installed app sends one notification: macOS then asks the user whether

@@ -3,7 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Skill } from '../shared/types';
 
-const CLAUDE = path.join(os.homedir(), '.claude');
+// RP_CLAUDE_DIR: a test or demo reads another folder in place of ~/.claude.
+const CLAUDE = process.env.RP_CLAUDE_DIR || path.join(os.homedir(), '.claude');
 
 /** `name`, `description` and `user-invocable` from a Markdown file's frontmatter. */
 function frontmatter(file: string): Record<string, string> {

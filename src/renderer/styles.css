@@ -728,3 +728,8 @@ button.chip.branch:hover .branch-name { text-decoration: underline; }
 .welcome-steps li > span:last-child { display: flex; flex-direction: column; gap: 3px; font-size: 13.5px; line-height: 1.45; }
 .welcome-num { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--selected); font-size: 13px; font-weight: 600; }
 .welcome-note { font-size: 12.5px; margin-top: 4px !important; }
+
+/* Windows: no traffic lights on the left; the minimise/maximise/close buttons Windows draws over the
+   toolbar's right end (titleBarOverlay, about 140 px) must not cover the toolbar's own buttons. */
+:root[data-platform='win32'] .toolbar { padding: 0 150px 0 14px; }
+:root[data-platform='win32'] kbd { white-space: nowrap; }
