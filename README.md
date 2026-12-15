@@ -11,12 +11,22 @@
 </p>
 
 <p align="center">
-  macOS &nbsp;·&nbsp; Windows &nbsp;·&nbsp; Electron + React + xterm.js
+  <img src="https://img.shields.io/badge/macOS-supported-000000?logo=apple&logoColor=white" alt="macOS">
+  <img src="https://img.shields.io/badge/Windows-supported-0078D4" alt="Windows">
+  <img src="https://img.shields.io/badge/Electron-41-47848F?logo=electron&logoColor=white" alt="Electron 41">
+  <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black" alt="React 19">
+  <img src="https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
 </p>
 
 ---
 
 ![The Wranglr dashboard with three projects, their sessions, tickets and pull requests](docs/images/dashboard.png)
+
+<p align="center">
+  <img src="docs/images/demo.gif" alt="Wranglr in use: the dashboard, a diff in the git panel, a new session from a ticket, and a Plans run" width="860">
+  <br>
+  <sub>The dashboard, the git panel, a session started from a ticket and a <i>Plans</i> run. Recorded on Windows with made-up projects.</sub>
+</p>
 
 ## Why "Wranglr"?
 
@@ -109,10 +119,12 @@ npm run install-app   # macOS: builds, ad-hoc signs and copies Wranglr.app to ~/
 npm run install-app:win   # Windows: builds, copies to %LOCALAPPDATA%\Programs\Wranglr and starts it
 ```
 
-After an install over a running Wranglr, the status bar offers **Restart**, and every session
-comes back.
+On macOS you can install over a running Wranglr: the status bar then offers **Restart**, and every
+session comes back. On Windows, quit Wranglr before installing.
 
 ## Shortcuts
+
+On Windows, read `⌘` as `Ctrl+Shift`.
 
 | Keys | Action |
 |------|--------|
