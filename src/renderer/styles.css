@@ -126,6 +126,9 @@ input::placeholder { color: var(--dim); }
 .session-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .session-title { font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .session-sub { font: 11.5px var(--mono); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* What Claude left running in the background: yellow while subagents run, dim for other tasks. */
+.bg-work { color: var(--dim); }
+.bg-work.agents { color: var(--yellow); }
 .routine-row { display: flex; align-items: center; gap: 10px; width: 100%; height: 40px; padding: 0 10px; border-radius: 10px; text-align: left; }
 .routine-row:hover { background: var(--hover); }
 .routine-row .session-title { flex: 1; font-weight: 400; }
@@ -198,7 +201,9 @@ input::placeholder { color: var(--dim); }
 .today-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 9px; text-align: left; }
 .today-open:hover { background: var(--hover); }
 .today-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.today-title { font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.today-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.today-head .ticket { flex: none; }
+.today-title { font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .today-sub { font-size: 12px; color: var(--dim); display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-width: 0; }
 .today-when { white-space: nowrap; }
 .welcome { max-width: 520px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 14px; }
@@ -526,6 +531,8 @@ button.chip.branch:hover .branch-name { text-decoration: underline; }
 .legend { flex: none; display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 10px 16px 12px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--dim); }
 .legend > span { display: inline-flex; align-items: center; gap: 5px; }
 .legend-done { width: 10px; height: 10px; border-radius: 5px; background: var(--green); }
+/* The legend only names the icons: they stand still there. */
+.legend .spin, .legend .pulse { animation: none; }
 
 /* ---- settings ---- */
 .modal { max-height: calc(100vh - 48px); display: flex; flex-direction: column; }

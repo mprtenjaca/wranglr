@@ -5,7 +5,7 @@ import dns from 'node:dns';
 import fs from 'node:fs';
 import path from 'node:path';
 import { APP_NAME, PROJECT_COLORS } from '../shared/brand';
-import { NO_PROJECT, type ActionResult, type AppState, type ClaudeConversation, type Project, type NewSession, type Routine, type RoutineRun, type Secrets, type Session, type Settings } from '../shared/types';
+import { NO_PROJECT, type ActionResult, type AppState, type BackgroundWork, type ClaudeConversation, type Project, type NewSession, type Routine, type RoutineRun, type Secrets, type Session, type Settings } from '../shared/types';
 import { interruptedAt, listConversations, recentToolCalls, searchConversations } from './conversations';
 import { createWorktree, gitDiff, gitHead, gitInfo, gitLog, gitShow, gitWhere } from './git';
 import { startHookServer, writeHookSettings, type HookEvent, type HookServer } from './hooks';
@@ -70,9 +70,19 @@ const unseen = new Set<string>();
 const queues = new Map<string, string[]>();
 /** Sessions that came back at start and have not been opened since. */
 const restored = new Set<string>();
+/** What each session's Claude left running in the background, as its last Stop hook listed it. */
+const background = new Map<string, BackgroundWork>();
 /** The branch of each session's folder, read on a timer. */
 const heads = new Map<string, { branch: string; worktree: boolean; workBranch: string }>();
+/** Which connectors the last work state had set up: Settings' token sources are read again when it changes. */
+let workConnected = '';
 const work = new Work(path.join(app.getPath('userData'), 'secrets.json'), () => store.get().settings, () => {
+  const w = work.get();
+  const connected = `${w.jira.configured}/${w.bitbucket.configured}`;
+  if (connected !== workConnected) {
+    workConnected = connected;
+    void readTokens();
+  }
   pushState();
   updateBadge();
 });
@@ -177,6 +187,7 @@ const terminals = new Terminals(
   pushState,
   (id) => {
     if (process.env.RP_DEBUG) console.log(`[exit] ${id}`);
+    background.delete(id);
     if (!quitting) patchSession(id, { claudeActive: false });
   },
   (id) => {
@@ -271,6 +282,7 @@ function view(): AppState {
       gitBranch: heads.get(s.id)?.branch ?? '',
       gitWorktree: heads.get(s.id)?.worktree ?? false,
       workBranch: s.workPath ? heads.get(s.id)?.workBranch ?? '' : '',
+      background: background.get(s.id) ?? null,
     })),
     selectedSessionId: data.selectedSessionId,
     openProjectIds: data.openProjectIds,
@@ -340,6 +352,22 @@ function isLooking(id: string): boolean {
 }
 
 /**
+ * The work still running from a Stop hook's `background_tasks`: subagents apart from shell
+ * commands and monitors. Null when nothing runs (also for a Claude Code that sends no such list).
+ */
+function backgroundWork(tasks: unknown): BackgroundWork | null {
+  if (!Array.isArray(tasks)) return null;
+  const agents: string[] = [];
+  const others: string[] = [];
+  for (const t of tasks as { type?: string; status?: string; description?: string; agent_type?: string }[]) {
+    if (!t || (t.status && t.status !== 'running')) continue;
+    const what = t.description || t.agent_type || t.type || 'task';
+    (t.type === 'subagent' ? agents : others).push(what);
+  }
+  return agents.length || others.length ? { agents, otherTasks: others } : null;
+}
+
+/**
  * A finished turn needs no attention call when its session is on screen, or when Today is: there
  * it simply moves to Recent.
  */
@@ -401,7 +429,7 @@ function onHook(sessionId: string, event: HookEvent, body: string): void {
   if (quitting) return;
   const session = findSession(sessionId);
   if (!session) return;
-  let data: { session_id?: string; source?: string; reason?: string; message?: string } = {};
+  let data: { session_id?: string; source?: string; reason?: string; message?: string; background_tasks?: unknown } = {};
   try {
     data = JSON.parse(body);
   } catch {
@@ -418,6 +446,9 @@ function onHook(sessionId: string, event: HookEvent, body: string): void {
   }
 
   if (event === 'start') {
+    // A new or resumed conversation: whatever the last one left running is not this one's. After
+    // /compact it is the same conversation, and its subagents still run.
+    if (data.source !== 'compact') background.delete(sessionId);
     change.claudeActive = true;
     if (data.source === 'resume') change.hasConversation = true;
     patchSession(sessionId, change);
@@ -429,6 +460,7 @@ function onHook(sessionId: string, event: HookEvent, body: string): void {
     if (data.reason === 'clear') return; // /clear ends one conversation and starts the next in the same Claude
     patchSession(sessionId, { claudeActive: false });
     terminals.setHook(sessionId, null);
+    background.delete(sessionId);
     queues.delete(sessionId);
     turnCalls.delete(sessionId);
     return;
@@ -468,11 +500,20 @@ function onHook(sessionId: string, event: HookEvent, body: string): void {
   // stop: the turn is over.
   terminals.setHook(sessionId, 'idle');
   void endTurn(sessionId);
+  const left = backgroundWork(data.background_tasks);
+  if (left) background.set(sessionId, left);
+  else background.delete(sessionId);
   const queue = queues.get(sessionId);
   if (queue && queue.length) {
     const next = queue.shift()!;
     if (!queue.length) queues.delete(sessionId);
     setTimeout(() => terminals.write(sessionId, `${next}\r`), 700);
+    pushState();
+    return;
+  }
+  if (left?.agents.length) {
+    // Subagents still run: Claude takes another turn when each reports back, so "done" waits for
+    // the turn that ends with none left.
     pushState();
     return;
   }
@@ -860,6 +901,9 @@ async function schedulerTick(): Promise<void> {
   ticking = true;
   try {
     await checkVpn();
+    // On the VPN, yet a server did not answer on the last load: try again rather than wait for the
+    // next round (the first try after the VPN came up may have run before its routes did).
+    if (vpn && work.offline() && !process.env.RP_NO_WORK) void work.refresh();
     const now = new Date();
     const weekday = now.getDay() >= 1 && now.getDay() <= 5;
     for (const routine of store.get().settings.routines) {
@@ -987,6 +1031,7 @@ ipcMain.handle('removeSession', (_e, id: string) => {
   queues.delete(id);
   unseen.delete(id);
   restored.delete(id);
+  background.delete(id);
   store.update((d) => {
     d.sessions = d.sessions.filter((s) => s.id !== id);
     if (d.selectedSessionId === id) d.selectedSessionId = null;
@@ -1158,7 +1203,10 @@ ipcMain.handle('testNotification', () => {
   signal('done', true);
   if (!HIDDEN && Notification.isSupported()) new Notification({ title: APP_NAME, body: 'This is how a finished session looks.', silent: store.get().settings.sound }).show();
 });
-ipcMain.handle('refreshWork', () => work.refresh());
+ipcMain.handle('refreshWork', async () => {
+  await work.rereadTokensAndRefresh();
+  await readTokens();
+});
 
 /**
  * The IntelliJ to open files in: the one running now, else an installed one (Ultimate before
@@ -1300,7 +1348,7 @@ function createWindow(): void {
     if (process.platform === 'win32') win?.flashFrame(false);
     const selected = store.get().selectedSessionId;
     if (selected && currentView === 'session' && unseen.delete(selected)) pushState();
-    if (!process.env.RP_NO_WORK) work.refreshIfOlder(WORK_ON_FOCUS_MS);
+    if (!process.env.RP_NO_WORK) work.refreshIfStaleOrOffline(WORK_ON_FOCUS_MS);
   });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) void shell.openExternal(url);
