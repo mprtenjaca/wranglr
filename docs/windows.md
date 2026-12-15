@@ -49,3 +49,11 @@ Wranglr's hook command.
    shorter `e2e/win-smoke.mjs` for what differs. Porting the rest means PowerShell lines for those.
 3. **Folder trust.** A folder Claude has not seen asks "Do you trust this folder?" in the terminal,
    as in any terminal; the smoke test answers it for its fixture.
+4. **Findings of the code review of 2026-12-15.** Read from the code, not reproduced yet:
+   - `conversations.ts` `describe()` skips a working folder written with backslashes, so Resume may
+     miss sessions; the search for a path with backslashes may find nothing (JSON doubles them).
+   - `conversations.ts` `matchingLines()`: an unreadable transcript may end the whole search.
+   - `terminals.ts`: the `claude` wrapper drops piped input (`git diff | claude -p ...`).
+   - `terminals.ts` `psQuote()`: PowerShell 7.0 to 7.2 pass quotes as 5.1 does, not as 7.3.
+   - `terminals.ts`: terminals start with `-ExecutionPolicy Bypass`, wider than the integration needs.
+   - `styles.css`: the toolbar may reach under the window buttons near 1150 px.

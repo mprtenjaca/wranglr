@@ -2,7 +2,7 @@
 
 ## About
 
-A personal desktop app for working with Claude Code (macOS; a Windows port is under way): terminals
+A personal desktop app for working with Claude Code (macOS and Windows): terminals
 grouped by project, sessions that come back after a restart, a skills palette, scheduled tasks, a
 git panel with diffs and history, a Dashboard, Plans (read-only Claude pipelines with a visual run
 and a Markdown overview), a search through every Claude conversation on the computer, and a split
@@ -23,20 +23,20 @@ end-to-end test. No Rust, no herdr, no Synapse at runtime.
 | Item | Status | Notes |
 |------|--------|-------|
 | Installed build in `~/Applications/Wranglr.app` | In Progress | Last install 2026-12-10 10:52, e2e 42 passed and 1 skipped (the VPN check, no `E2E_VPN_HOST`) on exactly that code. The user restarts it from the status bar ("New version installed · Restart"). |
-| Background agents beside the state | Done | Record 006. Seen by the user with real test agents (2 → 1 → none). Since the review of 2026-12-10 such a session is also under the Dashboard's Working card, and a row's ticket stands at the end of its title; not yet seen by the user. |
 | Connectors lost until a restart | In Progress | Record 006: the login shell is asked again, Load again re-reads missing tokens, offline loads retry on the VPN. Verified with scratch checks; the cause of the reported morning is not proven, and a connected-but-offline failure is not reproduced. |
 | Crash on quit | Open | 2026-12-08 10:43 SIGABRT in `pty.node` (a node-pty callback threw), report in `~/Library/Logs/DiagnosticReports`. Not looked into. |
-| Not yet seen in real use | Open | The stale-"working" rule (Record 004, rule 3); a timed task after runs by hand; "Describe it" in the pipeline editor; the GitHub connector against real GitHub (so far only the e2e's fake `gh`); the Review a PR and Investigate a failing build pipelines on real data; Post to Jira (needs a token that may write comments); PR notifications; the split; ⌘P search on the user's transcripts. |
+| Not yet seen in real use | Open | A session with running agents under the Dashboard's Working card, and the ticket at the end of a row's title (Record 006); the stale-"working" rule (Record 004, rule 3); a timed task after runs by hand; "Describe it" in the pipeline editor; the GitHub connector against real GitHub (so far only the e2e's fake `gh`); the Review a PR and Investigate a failing build pipelines on real data; Post to Jira (needs a token that may write comments); PR notifications; the split; ⌘P search on the user's transcripts. |
 | One sound per notification | Open | Fixed (banner silent while the app's own sound is on); the user has not confirmed hearing one sound. |
-| Windows port | Done, in use | Run on Windows 11 on 2026-12-07: `npm run e2e:win` 8/8, installed with `npm run install-app:win`. Not yet run on macOS after the change (`npm run e2e` there before the next install). Open items: `docs/windows.md`. |
-| Marketing visual | Open | The user is generating one with an image model from a prompt (icon and dashboard screenshot attached); it may replace the screenshot on top of the README. |
+| Windows port | In Progress | In use. Merged with the macOS work of 2026-12-10 and pushed on 2026-12-15; `npm run e2e:win` 8/8 on that code. The installed Windows build is still the one of 2026-12-07, and `npm run e2e` has not run on macOS since the merge. Review findings left open: `docs/windows.md`. |
+| Marketing visual | Open | The README now has a demo recording (`docs/images/demo.gif`, made-up data). The image the user wanted to generate for the top is still open. |
 
 ## Next Step
 
 1. The user tries the new parts on real data (the list above). Fix what they report; after every
    change `npm run e2e`, then `npm run install-app`. Before every push, scan the staged changes for
    employer names, internal hosts, ticket keys and colleagues' names (Record 005).
-2. Windows: run `npm run e2e` on the Mac once to confirm macOS is unchanged; keep every Windows
+2. Windows: quit Wranglr and run `npm run install-app:win`, then work through the review findings in
+   `docs/windows.md`. On the Mac: pull, run `npm run e2e` before the next install; keep every Windows
    branch behind `process.platform === 'win32'` (`isWindows` in the window).
 3. Ideas offered, none chosen yet. Screens: a page per ticket (Jira fields, PRs, builds, sessions,
    worktree, time), Builds (CI runs with "Investigate"), a "Waiting on" board for questions asked
@@ -53,18 +53,14 @@ end-to-end test. No Rust, no herdr, no Synapse at runtime.
 | 2026-12-01 | Own Electron app, standalone. Rejected: a herdr plugin, a fork of Synapse Desktop, Tauri. | `docs/records/001-architecture.md`. |
 | 2026-12-01 | A session is a terminal (login shell); Claude runs inside it and is tracked through hooks added with `claude --settings <file>` and a zsh `ZDOTDIR` wrapper; nothing in `~/.claude` changes. Restore = every terminal back in its folder, `claude --resume <id>` where Claude ran. | The real Claude TUI, herdr's model, no daemon. |
 | 2026-12-01 | Every session belongs to a project (no "General"); only a scheduled task's run may have none. Scheduled tasks keep one run each. | User's model of the sidebar; daily tasks must not pile up. |
-| 2026-12-01 | Plans: pipelines are data (`settings.pipelines`, three built in), a run is one headless read-only Claude conversation (`claude -p`, `dontAsk`, an allow list, writing tools refused), the last step's answer is the overview in `docs/notes/`. | `docs/records/002-plans-pipelines.md`. |
-| 2026-12-01 | Jira and Bitbucket are read in the main process; tokens in the login keychain through `security`, not safeStorage; shell tokens from `zsh -ilc`; Jira auth checked on `/myself` first; PR notifications from diffing two loads. | `docs/records/003-jira-bitbucket-and-tokens.md`. |
-| 2026-12-10 | Background work comes from the Stop hook's `background_tasks` (not SubagentStart/Stop); the state stays, "2 agents" (yellow) or "1 task" (dim) stands beside it; "done" waits while subagents run; the sidebar shows agents only. The legend's icons stand still. | `docs/records/006-background-agents-and-shell-tokens.md`. |
-| 2026-12-10 | A login shell that did not hand over the tokens is asked again (30 s, up to 10 times, 20 s limit), its last good answer is kept, and it is asked only for what is missing; the keychain keeps only "no such item" (other failures are asked once per load); Load again re-reads missing tokens after a running load; offline on the VPN retries every scheduler tick. | `docs/records/006-background-agents-and-shell-tokens.md`. |
-| 2026-12-02 | An interrupted turn (no Stop hook) is ended by the terminal title, the transcript or a stale title; the worktree chip follows the last repository touch of a turn. | `docs/records/004-turn-state-and-worktree-following.md`. |
 | 2026-12-02 | Connectors are optional and hidden until set up; GitHub through the `gh` CLI; what differs per workplace (`planTools`, `menuSkills`) is a setting; nothing company-specific in the repository; commits with the user's personal address. | `docs/records/005-optional-connectors-and-a-neutral-repository.md`. |
 | 2026-12-02 | The session's ticket field shows the ticket as seen (also one read from the branch). Emptying it stores `ticketOff` (none shown, though the branch names one); typing the branch's key back follows the branch again; a newly entered worktree resets `ticketOff`. | Emptying the field fell back to the branch, so the user could not get rid of a ticket the branch named. |
 | 2026-12-02 | The ticket list reads every ticket assigned to the user except the Done category (`statusCategory != Done`), ordered In Progress, the other started statuses (review, on hold, ...), Ready, then the rest (Open, To Do), newest first within each. | The user wants all their tickets, not only Ready and In Progress. |
 | 2026-12-02 | Toolbar: the screens (Dashboard, Scheduled, Resume, Plans) are one tab group; the connector lists (Tickets, PRs) are outlined menus beside it. No Stack menu. | The user wanted screens and menus to look different, and found the Stack menu useless. |
 | 2026-12-02 | Logo: a bold white W whose top strokes are a longhorn's horns, with two amber wings, on a dark tile without a light rim (`build/source/icon-1254.png`, an image the user generated and chose; its black surround was cut to transparency). `npm run icon` renders `build/icon.png` (tile at 824 px, no added edge), the `.icns` and `src/renderer/logo.png`; the window shows that image (toolbar 26 px, welcome 72 px), not a drawn glyph. Rejected: the W-as-lasso, hat, dog and horse concepts, a fine longhorn silhouette (chosen first, replaced the same day), and a simplified vector glyph for the toolbar (looked like a toy). | The user wanted a full, characterful mark; the W-horns reads at 16 px and keeps the initial. |
-| 2026-12-02 | Windows groundwork sits behind `process.platform === 'win32'`: PowerShell terminals, `where claude`, environment tokens, `safeStorage` for typed tokens, `npm run dist:win`. Hooks, shell integration, shortcuts and the e2e are left for the Windows machine. | `docs/windows.md`; nothing could be run on Windows from this Mac. |
 | 2026-12-07 | Windows: PowerShell with an encoded integration (claude wrapper, autorun), `psQuote` for 5.1's argument passing, hooks unchanged (Claude runs them in Git Bash), Ctrl+Shift+<key> shortcuts, no menu bar, title bar overlay, taskbar overlay badge, Node search instead of grep, `windowsHide` on every child process, a Start menu shortcut with the app id for toasts. | `docs/windows.md`; plain Ctrl keys belong to the shell and Claude, as in Windows Terminal. |
+| 2026-12-15 | The repository is public, without a licence for now (MIT was considered; the user decides later). Every push is visible to anyone, so the scan before it (Next Step 1) is not optional. | It is part of the user's portfolio. |
+| 2026-12-15 | Windows: without a running IntelliJ a file reference is shown in its folder, never opened; `psQuote` doubles the typographic single quotes (U+2018 to U+201B) too. | Opening a `.bat` or `.js` runs it, and PowerShell reads those quotes as string ends, so a pasted prompt could run as code. |
 | 2026-12-01 | One sound per event (the banner is silent while the app's own sound is on); the first start of the packaged app sends one notification so macOS asks for permission. | The user heard two sounds. |
 | 2026-12-01 | A timed task is blocked for the day only by a scheduled run started after its schedule was last changed; runs by hand never count. | The user tried the morning watch by hand three times, and its 16:27 run never came. |
 | 2026-12-01 | "Describe it" in the pipeline editor: one headless `claude -p` turn with `--tools ""`, `--strict-mcp-config` and `--no-session-persistence`, run in `<userData>/drafts`, answers JSON that fills the draft; nothing is saved until Save; asked first when it would replace the user's steps. A new pipeline has no steps and shows only the description box (and "Or write the steps yourself"); one without steps is not offered for a run. Generation state lives per pipeline outside the editor, and a result waits until its own pipeline's editor is open. The editor resets its draft only when the stored pipeline's content changes, not on every state push. | The user wants plain words without knowing the placeholders; no tools and no saved conversation keep it fast and out of Resume and search. |
@@ -144,6 +140,6 @@ npm run icon         # macOS: build/icon.png, build/icon.icns and src/renderer/l
 - `docs/records/` (001 architecture, 002 Plans, 003 Jira/Bitbucket and tokens, 004 turn state and
   worktree following, 005 optional connectors and a neutral repository, 006 background agents and
   shell tokens), `docs/windows.md` (the
-  Windows port: done and open), `docs/images/` (README icon and screenshot).
+  Windows port: done and open), `docs/images/` (README icon, screenshot and demo recording).
 - State: `state.json` in the app's data folder (`~/Library/Application Support/Wranglr` on macOS);
   tokens in the login keychain.
